@@ -426,7 +426,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
             <button class="btn sm" id="ieUndo">↶ 되돌리기</button>
             <button class="btn sm" id="ieReset">원본으로</button>
             <button class="btn sm ghost" id="ieClear">비우기</button>
-            <div class="seg sm" id="ieBg"><button data-v="chk" class="on">투명</button><button data-v="light">라이트</button><button data-v="dark">다크</button></div>
+            <div class="seg sm" id="ieBg"><button data-v="chk" class="on">체크</button><button data-v="light">밝게</button><button data-v="dark">어둡게</button></div>
           </div>
         </div>
         <div class="stage chk" id="ieStage">
@@ -539,9 +539,9 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
         <details class="sec" open>
           <summary>일괄 변환</summary>
           <div class="body" id="oocConv">
-            <p class="hint" style="margin:0 0 12px">드래그로 선택한 부분만 바꾸고, 선택이 없으면 전체를 바꿔요. Ctrl+Z로 되돌릴 수 있어요.</p>
+            <p class="hint" style="margin:0 0 12px">드래그로 선택한 부분만 바꾸고, 선택이 없으면 전체를 바꿔요. 같은 버튼을 다시 누르면 변환 전으로 돌아가며 Ctrl+Z도 사용할 수 있어요.</p>
             <span class="lbl">서로 바꾸기</span>
-            <div class="chips"><button class="chip" data-cv="swap-np">NPC ⇄ PC</button><button class="chip" data-cv="swap-cu">{{char}} ⇄ {{user}}</button></div>
+            <div class="chips"><button class="chip" data-cv="swap">NPC ⇄ PC 맞바꾸기</button></div>
             <span class="lbl mt">캐릭터 표기 통일 (NPC · {{char}} · {char})</span>
             <div class="chips"><button class="chip" data-cv="c:npc">→ NPC</button><button class="chip" data-cv="c:c2">→ {{char}}</button><button class="chip" data-cv="c:c1">→ {char}</button></div>
             <span class="lbl mt">유저 표기 통일 (PC · {{user}} · {user})</span>
@@ -855,16 +855,25 @@ const TOKEN_RE = /\{\{[Cc]har\}\}|\{\{[Uu]ser\}\}|\{[Cc]har\}|\{[Uu]ser\}|(?<![A
 const FORMS = { c: { npc: 'NPC', c2: '{{char}}', c1: '{char}' }, u: { pc: 'PC', u2: '{{user}}', u1: '{user}' } };
 const UNIFY = { 'all-np': ['NPC', 'PC'], 'all-2': ['{{char}}', '{{user}}'], 'all-1': ['{char}', '{user}'] };
 function conv1(t, op) {
-  const l = t.toLowerCase(), side = (t === 'NPC' || l.includes('char')) ? 'c' : 'u';
-  const form = t === 'NPC' ? 'npc' : t === 'PC' ? 'pc' : l.startsWith('{{') ? (side === 'c' ? 'c2' : 'u2') : (side === 'c' ? 'c1' : 'u1');
-  if (op === 'swap-np') return form === 'npc' ? 'PC' : form === 'pc' ? 'NPC' : t;
-  if (op === 'swap-cu') return { c2: '{{user}}', u2: '{{char}}', c1: '{user}', u1: '{char}' }[form] || t;
+  const l = t.toLowerCase();
+  const side = (l === 'npc' || l.includes('char')) ? 'c' : 'u';
+  const form = l === 'npc' ? 'npc' : l === 'pc' ? 'pc' : l.startsWith('{{') ? (side === 'c' ? 'c2' : 'u2') : (side === 'c' ? 'c1' : 'u1');
+
+  // 하나의 맞바꾸기 동작으로 표기 종류를 유지한 채 NPC/PC 쌍을 교환해요.
+  if (op === 'swap' || op === 'swap-np' || op === 'swap-cu') {
+    return ({
+      'npc': 'PC', 'pc': 'NPC',
+      '{{char}}': '{{user}}', '{{user}}': '{{char}}',
+      '{char}': '{user}', '{user}': '{char}'
+    })[l] || t;
+  }
   if (op.startsWith('c:')) return side === 'c' ? FORMS.c[op.slice(2)] : t;
   if (op.startsWith('u:')) return side === 'u' ? FORMS.u[op.slice(2)] : t;
   return UNIFY[op] ? UNIFY[op][side === 'c' ? 0 : 1] : t;
 }
 function convertCount(text, op) { let n = 0; const out = text.replace(TOKEN_RE, t => { const r = conv1(t, op); if (r !== t) n++; return r; }); return [out, n]; }
-const PRESETS = [['none', '원문 그대로'], ['all-np', 'NPC / PC'], ['all-2', '{{char}} / {{user}}'], ['all-1', '{char} / {user}'], ['swap-np', 'NPC ⇄ PC 맞바꾸기'], ['swap-cu', '{{char}} ⇄ {{user}} 맞바꾸기']];
+function normalizeFormat(value) { return value === 'swap-np' || value === 'swap-cu' ? 'swap' : value; }
+const PRESETS = [['none', '원문 그대로'], ['all-np', 'NPC / PC'], ['all-2', '{{char}} / {{user}}'], ['all-1', '{char} / {user}'], ['swap', 'NPC ⇄ PC 맞바꾸기']];
 
 /* 텍스트 영역 편집 (Ctrl+Z 되돌리기 유지) */
 function replaceRange(ta, s, e, text) {
@@ -1488,9 +1497,11 @@ const FR = (() => {
 const OOC = (() => {
   const ta = $('#oocText'), title = $('#oocTitle'), tags = $('#oocTags'), nsfw = $('#oocNsfw'), pick = $('#oocTagPick');
   let editingId = null;
+  let conversionStack = [];
+  let applyingConversion = false;
   const draft = () => ({ title: title.value, text: ta.value, tags: tags.value, nsfw: nsfw.checked, editingId });
   const saveDraft = debounce(() => store.set('ooc-draft', draft()), 400);
-  function load(d) { title.value = d.title || ''; ta.value = d.text || ''; tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; editingId = d.editingId || null; refresh(); renderTagPick(); saveDraft(); }
+  function load(d) { conversionStack = []; syncConversionButtons(); title.value = d.title || ''; ta.value = d.text || ''; tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; editingId = d.editingId || null; refresh(); renderTagPick(); saveDraft(); }
   function refresh() {
     $('#oocCount').textContent = ta.value.length.toLocaleString() + '자';
     const it = editingId && Vault.get(editingId); if (editingId && !it) editingId = null;
@@ -1509,18 +1520,47 @@ const OOC = (() => {
     tags.value = cur.join(', '); renderTagPick(); saveDraft();
   });
   const isSaved = () => { const it = editingId && Vault.get(editingId); return !ta.value.trim() || (it && it.text === ta.value); };
-  [ta, title, tags].forEach(x => x.addEventListener('input', () => { refresh(); saveDraft(); }));
+  ta.addEventListener('input', () => { if (!applyingConversion) { conversionStack = []; syncConversionButtons(); } refresh(); saveDraft(); });
+  [title, tags].forEach(x => x.addEventListener('input', () => { refresh(); saveDraft(); }));
   tags.addEventListener('input', () => renderTagPick());
   nsfw.addEventListener('change', saveDraft);
 
   $('#oocIns').addEventListener('click', e => { const b = e.target.closest('[data-ins]'); if (b) replaceRange(ta, ta.selectionStart, ta.selectionEnd, b.dataset.ins); });
+  function syncConversionButtons() {
+    const last = conversionStack[conversionStack.length - 1];
+    $$('#oocConv [data-cv]').forEach(x => x.classList.toggle('on', !!last && x.dataset.cv === last.op));
+  }
   $('#oocConv').addEventListener('click', e => {
     const b = e.target.closest('[data-cv]'); if (!b) return;
-    let s = ta.selectionStart, en = ta.selectionEnd; const part = s !== en; if (!part) { s = 0; en = ta.value.length; }
-    const [out, n] = convertCount(ta.value.slice(s, en), b.dataset.cv);
+    const op = b.dataset.cv;
+    const last = conversionStack[conversionStack.length - 1];
+
+    // 마지막 변환 버튼을 다시 누르면 그 변환 직전의 내용으로 복귀해요.
+    if (last && last.op === op && ta.value === last.after) {
+      conversionStack.pop();
+      applyingConversion = true;
+      try { replaceRange(ta, 0, ta.value.length, last.before); }
+      finally { applyingConversion = false; }
+      ta.setSelectionRange(Math.min(last.selectionStart, ta.value.length), Math.min(last.selectionEnd, ta.value.length));
+      syncConversionButtons(); refresh(); saveDraft();
+      say('변환 전 내용으로 돌아왔어요');
+      return;
+    }
+
+    let s = ta.selectionStart, en = ta.selectionEnd;
+    const part = s !== en;
+    if (!part) { s = 0; en = ta.value.length; }
+    const before = ta.value;
+    const [out, n] = convertCount(before.slice(s, en), op);
     if (!n) return say('바꿀 표기가 없어요');
-    replaceRange(ta, s, en, out); if (part) ta.setSelectionRange(s, s + out.length);
-    say(`${b.textContent.trim()} · ${n}곳을 바꿨어요`);
+    const after = before.slice(0, s) + out + before.slice(en);
+    conversionStack.push({ op, before, after, selectionStart: ta.selectionStart, selectionEnd: ta.selectionEnd });
+    applyingConversion = true;
+    try { replaceRange(ta, s, en, out); }
+    finally { applyingConversion = false; }
+    if (part) ta.setSelectionRange(s, s + out.length);
+    syncConversionButtons(); refresh(); saveDraft();
+    say(`${b.textContent.trim()} · ${n}곳을 바꿨어요 · 다시 누르면 되돌아가요`);
   });
   $('#oocCopy').onclick = async () => { if (!ta.value) return say('복사할 내용이 없어요', true); await copyText(ta.value); say('OOC를 복사했어요'); };
   $('#oocShare').onclick = () => shareItem({ title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked });
@@ -1547,7 +1587,7 @@ const OOC = (() => {
 const Vault = (() => {
   let items = store.get('ooc-vault', []); if (!Array.isArray(items)) items = [];
   let tagCache = [];
-  const st = { q: '', kind: 'all', tag: null, sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: store.get('vt-fmt', 'none') };
+  const st = { q: '', kind: 'all', tag: null, sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: normalizeFormat(store.get('vt-fmt', 'none')) };
   const persist = () => { if (!store.set('ooc-vault', items)) say('저장 공간이 가득 찼어요 · 백업 후 오래된 글을 정리해 주세요', true); };
   const get = id => items.find(x => x.id === id);
   const sorters = { new: (a, b) => b.updated - a.updated, old: (a, b) => a.created - b.created, title: (a, b) => a.title.localeCompare(b.title, 'ko'), len: (a, b) => b.text.length - a.text.length };
@@ -1628,9 +1668,14 @@ const Vault = (() => {
   function syncFmt() {
     if (!PRESETS.some(p => p[0] === st.fmt)) st.fmt = 'none';
     $$('#vtFmt .chip').forEach(b => b.classList.toggle('on', b.dataset.v === st.fmt));
-    $('#vtFmtHint').textContent = st.fmt === 'none' ? '형식을 고르면 아래 카드 미리보기와 복사가 그 형식으로 바뀌어요. 보관된 원문은 그대로예요.' : `지금 "${fmtName()}" 형식으로 보이고 복사돼요. 보관된 원문은 그대로예요.`;
+    $('#vtFmtHint').textContent = st.fmt === 'none' ? '형식을 고르면 아래 카드 미리보기와 복사가 그 형식으로 바뀌어요. 선택한 버튼을 한 번 더 누르면 원문으로 돌아와요. 보관된 원문은 그대로예요.' : `지금 "${fmtName()}" 형식으로 보이고 복사돼요. 같은 버튼을 한 번 더 누르면 원문으로 돌아와요. 보관된 원문은 그대로예요.`;
   }
-  fb.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; st.fmt = b.dataset.v; store.set('vt-fmt', st.fmt); render(); say(`복사 형식: ${fmtName()}`); });
+  fb.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    st.fmt = st.fmt === b.dataset.v ? 'none' : b.dataset.v;
+    store.set('vt-fmt', st.fmt); render();
+    say(st.fmt === 'none' ? '원문 형식으로 돌아왔어요' : `복사 형식: ${fmtName()} · 다시 누르면 원문으로 돌아가요`);
+  });
   function sanitize(r) {
     if (!r || typeof r.text !== 'string') return null;
     return { id: typeof r.id === 'string' && r.id ? r.id : uid(), title: String(r.title || firstLine(r.text)).slice(0, 200), text: r.text, tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean).slice(0, 20) : [], nsfw: !!r.nsfw, created: +r.created || Date.now(), updated: +r.updated || +r.created || Date.now() };
@@ -1869,7 +1914,7 @@ const Links = (() => {
 
 /* ================= 공유받은 화면 ================= */
 const Shared = (() => {
-  let data = null, fmt = store.get('sh-fmt', 'none');
+  let data = null, fmt = normalizeFormat(store.get('sh-fmt', 'none'));
   const fmtName = () => PRESETS.find(p => p[0] === fmt)?.[1] || '';
   const fb = $('#shFmt');
   PRESETS.forEach(([v, l]) => { const b = el('button', 'chip', l); b.type = 'button'; b.dataset.v = v; fb.append(b); });
@@ -1877,14 +1922,16 @@ const Shared = (() => {
     if (!PRESETS.some(p => p[0] === fmt)) fmt = 'none';
     $$('#shFmt .chip').forEach(b => b.classList.toggle('on', b.dataset.v === fmt));
     $('#shFmtHint').textContent = fmt === 'none'
-      ? '형식을 고르면 아래 본문과 복사가 그 형식으로 바뀌어요. \"내 보관소에 담기\"는 항상 원문 그대로 담겨요.'
-      : `지금 \"${fmtName()}\" 형식으로 보이고 복사돼요. \"내 보관소에 담기\"는 원문 그대로 담겨요.`;
+      ? '형식을 고르면 아래 본문과 복사가 그 형식으로 바뀌어요. 같은 버튼을 한 번 더 누르면 원문으로 돌아와요. \"내 보관소에 담기\"는 항상 원문 그대로 담겨요.'
+      : `지금 \"${fmtName()}\" 형식으로 보이고 복사돼요. 같은 버튼을 한 번 더 누르면 원문으로 돌아와요. \"내 보관소에 담기\"는 원문 그대로 담겨요.`;
     $('#shCopyRaw').hidden = fmt === 'none';
     if (data) $('#shText').innerHTML = hl(fmt === 'none' ? data.text : convertCount(data.text, fmt)[0]);
   }
   fb.addEventListener('click', e => {
     const b = e.target.closest('[data-v]'); if (!b) return;
-    fmt = b.dataset.v; store.set('sh-fmt', fmt); paint(); toast(`복사 형식: ${fmtName()}`);
+    fmt = fmt === b.dataset.v ? 'none' : b.dataset.v;
+    store.set('sh-fmt', fmt); paint();
+    toast(fmt === 'none' ? '원문 형식으로 돌아왔어요' : `복사 형식: ${fmtName()} · 다시 누르면 원문으로 돌아가요`);
   });
   async function open(code) {
     $('#shOk').hidden = false; $('#shErr').hidden = true;
