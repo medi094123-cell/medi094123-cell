@@ -387,6 +387,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <div class="lbl-row mt">허용 범위 <small>높을수록 비슷한 색까지 지워요</small></div>
           <div class="ctl"><input type="range" id="bgTolR" min="0" max="100" value="18"><div class="step"><button data-d="-1">−</button><input id="bgTol" type="number" min="0" max="100" value="18"><button data-d="1">+</button></div></div>
           <label class="check"><input type="checkbox" id="bgSoft" checked> 가장자리 부드럽게</label>
+          <label class="check"><input type="checkbox" id="bgPocket" checked> 머리카락 사이·갇힌 배경도 지우기</label>
           <button class="btn dark block" id="bgRun">배경 지우기</button>
         </div>
         <div class="sec tool" data-tool="bg" hidden>
@@ -1084,45 +1085,85 @@ const IE = (() => {
   [view, selBox].forEach(t => { t.addEventListener('pointerup', endDrag); t.addEventListener('pointercancel', endDrag); });
 
   /* 배경 투명화 */
-  function edgeColor(d, W, H) {
-    const buckets = new Map();
-    const add = k => { const i = k * 4; if (d[i + 3] < 128) return; const key = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); let b = buckets.get(key); if (!b) buckets.set(key, b = [0, 0, 0, 0]); b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++; };
+  /* 가장자리에서 비중이 큰 배경색을 최대 4개까지 찾아요 (배경이 2~3색이어도 대응) */
+  function bgPalette(d, W, H) {
+    const bk = new Map(); let tot = 0;
+    const add = k => { const i = k * 4; if (d[i + 3] < 128) return; tot++; const key = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); let b = bk.get(key); if (!b) bk.set(key, b = [0, 0, 0, 0]); b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++; };
     for (let x = 0; x < W; x++) { add(x); add((H - 1) * W + x); }
     for (let y = 0; y < H; y++) { add(y * W); add(y * W + W - 1); }
-    let best = null; for (const b of buckets.values()) if (!best || b[3] > best[3]) best = b;
-    return best ? [best[0] / best[3], best[1] / best[3], best[2] / best[3]] : null;
+    const out = [];
+    for (const b of [...bk.values()].sort((p, q) => q[3] - p[3])) {
+      if (out.length && b[3] < tot * 0.04) break;
+      const c = [b[0] / b[3], b[1] / b[3], b[2] / b[3]];
+      if (!out.some(o => Math.hypot(o[0] - c[0], o[1] - c[1], o[2] - c[2]) < 40) && out.length < 4) out.push(c);
+    }
+    return out;
   }
+  const dilate = (m, W, H, r) => {   // 투명한 곳에서 r픽셀 안쪽 표시
+    const o = new Uint8Array(W * H), p = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) { let l = -1e9; for (let x = 0; x < W; x++) { const k = y * W + x; if (m[k]) l = x; if (x - l <= r) o[k] = 1; } l = 1e9; for (let x = W - 1; x >= 0; x--) { const k = y * W + x; if (m[k]) l = x; if (l - x <= r) o[k] = 1; } }
+    for (let x = 0; x < W; x++) { let l = -1e9; for (let y = 0; y < H; y++) { const k = y * W + x; if (o[k]) l = y; if (y - l <= r) p[k] = 1; } l = 1e9; for (let y = H - 1; y >= 0; y--) { const k = y * W + x; if (o[k]) l = y; if (l - y <= r) p[k] = 1; } }
+    return p;
+  };
   function removeBg(mode, p) {
     if (!work) return;
-    const W = work.width, H = work.height, out = clone(work), x = out.getContext('2d', { willReadFrequently: true });
+    const W = work.width, H = work.height, N = W * H, out = clone(work), x = out.getContext('2d', { willReadFrequently: true });
     const im = x.getImageData(0, 0, W, H), d = im.data;
-    let ref, seeds = [];
+    let refs, seeds = [];
     if (mode === 'click') {
       const px = Math.min(p.x, W - 1), py = Math.min(p.y, H - 1), k = py * W + px, i = k * 4;
       if (d[i + 3] === 0) return say('이미 투명한 곳이에요');
-      ref = [d[i], d[i + 1], d[i + 2]]; seeds = [k];
-    } else if (mode === 'color') ref = CP.rgb();
+      refs = [[d[i], d[i + 1], d[i + 2]]]; seeds = [k];
+    } else if (mode === 'color') refs = [CP.rgb()];
     else {
-      ref = edgeColor(d, W, H); if (!ref) return say('가장자리가 이미 투명해요');
+      refs = bgPalette(d, W, H); if (!refs.length) return say('가장자리가 이미 투명해요');
       for (let xx = 0; xx < W; xx++) seeds.push(xx, (H - 1) * W + xx);
       for (let yy = 0; yy < H; yy++) seeds.push(yy * W, yy * W + W - 1);
     }
     const tol = +$('#bgTol').value / 100 * 441.7, soft = $('#bgSoft').checked ? Math.max(10, tol * 0.6) : 0, lim = (tol + soft) ** 2;
-    const near = k => { const i = k * 4; if (d[i + 3] === 0) return true; const a = d[i] - ref[0], b = d[i + 1] - ref[1], c = d[i + 2] - ref[2]; return a * a + b * b + c * c <= lim; };
-    const apply = k => { const i = k * 4; const dist = Math.hypot(d[i] - ref[0], d[i + 1] - ref[1], d[i + 2] - ref[2]); d[i + 3] = dist <= tol ? 0 : Math.round(d[i + 3] * Math.min(1, (dist - tol) / soft)); };
-    let n = 0;
-    if (mode === 'color') { for (let k = 0; k < W * H; k++) if (d[k * 4 + 3] && near(k)) { apply(k); n++; } }
+    let nj = 0;   // 가장 가까운 배경색 번호
+    const nearest = i => { let bd = 1e12; for (let j = 0; j < refs.length; j++) { const r = refs[j], a = d[i] - r[0], b = d[i + 1] - r[1], c = d[i + 2] - r[2], q = a * a + b * b + c * c; if (q < bd) { bd = q; nj = j; } } return bd; };
+    const near = k => { const i = k * 4; return d[i + 3] === 0 || nearest(i) <= lim; };
+    const seen = new Uint8Array(N), R = [];
+    if (mode === 'color') { for (let k = 0; k < N; k++) if (d[k * 4 + 3] && near(k)) { seen[k] = 1; R.push(k); } }
     else {
-      const seen = new Uint8Array(W * H), st = [];
-      const visit = j => { if (!seen[j] && near(j)) { seen[j] = 1; st.push(j); } };
+      const st = [], visit = j => { if (!seen[j] && near(j)) { seen[j] = 1; st.push(j); } };
       seeds.forEach(visit);
       while (st.length) {
-        const k = st.pop(); if (d[k * 4 + 3]) { apply(k); n++; }
+        const k = st.pop(); if (d[k * 4 + 3]) R.push(k);
         const xx = k % W;
-        if (xx > 0) visit(k - 1); if (xx < W - 1) visit(k + 1); if (k >= W) visit(k - W); if (k < W * H - W) visit(k + W);
+        if (xx > 0) visit(k - 1); if (xx < W - 1) visit(k + 1); if (k >= W) visit(k - W); if (k < N - W) visit(k + W);
+      }
+      /* 머리카락 사이·갇힌 배경: 투명해진 곳 5px 안에서 배경색과 닮은 조각을 찾아 같이 지워요 (큰 덩어리는 본체로 보고 남겨요) */
+      if ($('#bgPocket').checked) {
+        const tz = new Uint8Array(N); for (let k = 0; k < N; k++) if (seen[k] || d[k * 4 + 3] === 0) tz[k] = 1;
+        const nz = dilate(tz, W, H, 5), tried = new Uint8Array(N), cap = Math.max(400, N * 0.004);
+        for (let k0 = 0; k0 < N; k0++) {
+          if (seen[k0] || tried[k0] || !nz[k0] || d[k0 * 4 + 3] === 0 || nearest(k0 * 4) > tol * tol) continue;
+          const comp = [k0], stack = [k0]; tried[k0] = 1;
+          const go = j => { if (!tried[j] && !seen[j] && d[j * 4 + 3] && nearest(j * 4) <= tol * tol) { tried[j] = 1; stack.push(j); comp.push(j); } };
+          while (stack.length && comp.length <= cap) {
+            const k = stack.pop(), xx = k % W;
+            if (xx > 0) go(k - 1); if (xx < W - 1) go(k + 1); if (k >= W) go(k - W); if (k < N - W) go(k + W);
+          }
+          if (comp.length <= cap && !stack.length) for (const k of comp) { seen[k] = 1; R.push(k); }
+        }
       }
     }
-    if (!n) return say('지울 배경을 찾지 못했어요 · 허용 범위를 올려 보세요', true);
+    if (!R.length) return say('지울 배경을 찾지 못했어요 · 허용 범위를 올려 보세요', true);
+    /* 가장자리 다듬기: 가까운 진짜 색(전경)을 기준으로 투명도를 계산하고, 배경색이 번진 테두리 색은 전경색으로 바꿔요 */
+    const core = tol * 0.5; let n = 0;
+    for (const k of R) {
+      const i = k * 4; if (!d[i + 3]) continue; n++;
+      const dist = Math.sqrt(nearest(i)), B = refs[nj];
+      if (!soft || dist <= core) { d[i + 3] = 0; continue; }
+      let f = -1, fd = 0; const x0 = k % W, y0 = (k / W) | 0;
+      for (let dy = -3; dy <= 3; dy++) { const yy = y0 + dy; if (yy < 0 || yy >= H) continue; for (let dx = -3; dx <= 3; dx++) { const xx = x0 + dx; if (xx < 0 || xx >= W) continue; const j = yy * W + xx; if (seen[j] || !d[j * 4 + 3]) continue; const q = (d[j * 4] - B[0]) ** 2 + (d[j * 4 + 1] - B[1]) ** 2 + (d[j * 4 + 2] - B[2]) ** 2; if (q > fd) { fd = q; f = j; } } }
+      const a = f < 0 ? (dist <= tol ? 0 : Math.min(1, (dist - tol) / soft)) : Math.min(1, dist / Math.sqrt(fd));
+      if (a < 0.12) { d[i + 3] = 0; continue; }
+      if (f >= 0 && a < 0.85) { d[i] = d[f * 4]; d[i + 1] = d[f * 4 + 1]; d[i + 2] = d[f * 4 + 2]; }
+      d[i + 3] = Math.round(d[i + 3] * a);
+    }
     x.putImageData(im, 0, 0); setWork(out); bgView.set('chk'); stage.className = 'stage chk';
     say(`배경 ${n.toLocaleString()}픽셀을 투명하게 만들었어요`);
   }
