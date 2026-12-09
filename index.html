@@ -872,8 +872,29 @@ function conv1(t, op) {
   if (op.startsWith('u:')) return side === 'u' ? FORMS.u[op.slice(2)] : t;
   return UNIFY[op] ? UNIFY[op][side === 'c' ? 0 : 1] : t;
 }
-function convertCount(text, op) { let n = 0; const out = text.replace(TOKEN_RE, t => { const r = conv1(t, op); if (r !== t) n++; return r; }); return [out, n]; }
-function normalizeFormat(value) { return value === 'swap-np' || value === 'swap-cu' ? 'swap' : value; }
+function convertCount(text, op) {
+  const ops = String(op).split('+'); // 'all-2+swap'처럼 겹쳐 쓰면 차례로 적용해요
+  let n = 0;
+  const out = text.replace(TOKEN_RE, t => { let r = t; for (const o of ops) r = conv1(r, o); if (r !== t) n++; return r; });
+  return [out, n];
+}
+/* 복사 형식: 표기 통일(all-np · all-2 · all-1)과 맞바꾸기(swap)를 'all-2+swap'처럼 겹쳐서 쓸 수 있어요 */
+const FMT_KEYS = ['all-np', 'all-2', 'all-1'];
+function splitView(v) {
+  const p = String(v || '').split('+');
+  return { fmt: FMT_KEYS.find(k => p.includes(k)) || 'none', swap: p.some(x => x === 'swap' || x === 'swap-np' || x === 'swap-cu') };
+}
+const joinView = s => [s.fmt !== 'none' && s.fmt, s.swap && 'swap'].filter(Boolean).join('+') || 'none';
+const normalizeFormat = v => joinView(splitView(v));
+function toggleView(cur, v) {
+  const s = splitView(cur);
+  if (v === 'swap') s.swap = !s.swap;
+  else if (v === 'none') { s.fmt = 'none'; s.swap = false; }
+  else s.fmt = s.fmt === v ? 'none' : v;
+  return joinView(s);
+}
+const viewOn = (cur, v) => { const s = splitView(cur); return v === 'swap' ? s.swap : v === 'none' ? cur === 'none' : s.fmt === v; };
+const viewName = cur => { const s = splitView(cur), n = Object.fromEntries(PRESETS); return [s.fmt !== 'none' && n[s.fmt], s.swap && n.swap].filter(Boolean).join(' + '); };
 const PRESETS = [['none', '원문 그대로'], ['all-np', 'NPC / PC'], ['all-2', '{{char}} / {{user}}'], ['all-1', '{char} / {user}'], ['swap', 'NPC ⇄ PC 맞바꾸기']];
 
 /* 텍스트 영역 편집 (Ctrl+Z 되돌리기 유지) */
@@ -1671,15 +1692,15 @@ const Vault = (() => {
   document.addEventListener('click', e => { if (!$('#vtDD').contains(e.target)) $('#vtDD').open = false; });
   const fb = $('#vtFmt');
   PRESETS.forEach(([v, l]) => { const b = el('button', 'chip', l); b.type = 'button'; b.dataset.v = v; fb.append(b); });
-  const fmtName = () => PRESETS.find(p => p[0] === st.fmt)?.[1] || '';
+  const fmtName = () => viewName(st.fmt);
   function syncFmt() {
-    if (!PRESETS.some(p => p[0] === st.fmt)) st.fmt = 'none';
-    $$('#vtFmt .chip').forEach(b => b.classList.toggle('on', b.dataset.v === st.fmt));
+    st.fmt = normalizeFormat(st.fmt);
+    $$('#vtFmt .chip').forEach(b => b.classList.toggle('on', viewOn(st.fmt, b.dataset.v)));
     $('#vtFmtHint').textContent = st.fmt === 'none' ? '형식을 고르면 아래 카드 미리보기와 복사가 그 형식으로 바뀌어요. 선택한 버튼을 한 번 더 누르면 원문으로 돌아와요. 보관된 원문은 그대로예요.' : `지금 "${fmtName()}" 형식으로 보이고 복사돼요. 같은 버튼을 한 번 더 누르면 원문으로 돌아와요. 보관된 원문은 그대로예요.`;
   }
   fb.addEventListener('click', e => {
     const b = e.target.closest('[data-v]'); if (!b) return;
-    st.fmt = st.fmt === b.dataset.v ? 'none' : b.dataset.v;
+    st.fmt = toggleView(st.fmt, b.dataset.v);
     store.set('vt-fmt', st.fmt); render();
     say(st.fmt === 'none' ? '원문 형식으로 돌아왔어요' : `복사 형식: ${fmtName()} · 다시 누르면 원문으로 돌아가요`);
   });
@@ -1922,12 +1943,12 @@ const Links = (() => {
 /* ================= 공유받은 화면 ================= */
 const Shared = (() => {
   let data = null, fmt = normalizeFormat(store.get('sh-fmt', 'none'));
-  const fmtName = () => PRESETS.find(p => p[0] === fmt)?.[1] || '';
+  const fmtName = () => viewName(fmt);
   const fb = $('#shFmt');
   PRESETS.forEach(([v, l]) => { const b = el('button', 'chip', l); b.type = 'button'; b.dataset.v = v; fb.append(b); });
   function paint() {
-    if (!PRESETS.some(p => p[0] === fmt)) fmt = 'none';
-    $$('#shFmt .chip').forEach(b => b.classList.toggle('on', b.dataset.v === fmt));
+    fmt = normalizeFormat(fmt);
+    $$('#shFmt .chip').forEach(b => b.classList.toggle('on', viewOn(fmt, b.dataset.v)));
     $('#shFmtHint').textContent = fmt === 'none'
       ? '형식을 고르면 아래 본문과 복사가 그 형식으로 바뀌어요. 같은 버튼을 한 번 더 누르면 원문으로 돌아와요. \"내 보관소에 담기\"는 항상 원문 그대로 담겨요.'
       : `지금 \"${fmtName()}\" 형식으로 보이고 복사돼요. 같은 버튼을 한 번 더 누르면 원문으로 돌아와요. \"내 보관소에 담기\"는 원문 그대로 담겨요.`;
@@ -1936,7 +1957,7 @@ const Shared = (() => {
   }
   fb.addEventListener('click', e => {
     const b = e.target.closest('[data-v]'); if (!b) return;
-    fmt = fmt === b.dataset.v ? 'none' : b.dataset.v;
+    fmt = toggleView(fmt, b.dataset.v);
     store.set('sh-fmt', fmt); paint();
     toast(fmt === 'none' ? '원문 형식으로 돌아왔어요' : `복사 형식: ${fmtName()} · 다시 누르면 원문으로 돌아가요`);
   });
