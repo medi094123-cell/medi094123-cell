@@ -859,13 +859,16 @@ function conv1(t, op) {
   const side = (l === 'npc' || l.includes('char')) ? 'c' : 'u';
   const form = l === 'npc' ? 'npc' : l === 'pc' ? 'pc' : l.startsWith('{{') ? (side === 'c' ? 'c2' : 'u2') : (side === 'c' ? 'c1' : 'u1');
 
-  // 하나의 맞바꾸기 동작으로 표기 종류를 유지한 채 NPC/PC 쌍을 교환해요.
+  // 현재 토큰의 표기 형식을 그대로 유지하면서 NPC/PC 역할만 교환해요.
+  // NPC ↔ PC, {{char}} ↔ {{user}}, {char} ↔ {user}를 각각 같은 형식 안에서 처리합니다.
   if (op === 'swap' || op === 'swap-np' || op === 'swap-cu') {
-    return ({
-      'npc': 'PC', 'pc': 'NPC',
-      '{{char}}': '{{user}}', '{{user}}': '{{char}}',
-      '{char}': '{user}', '{user}': '{char}'
-    })[l] || t;
+    if (form === 'npc') return 'PC';
+    if (form === 'pc') return 'NPC';
+    if (form === 'c2') return '{{user}}';
+    if (form === 'u2') return '{{char}}';
+    if (form === 'c1') return '{user}';
+    if (form === 'u1') return '{char}';
+    return t;
   }
   if (op.startsWith('c:')) return side === 'c' ? FORMS.c[op.slice(2)] : t;
   if (op.startsWith('u:')) return side === 'u' ? FORMS.u[op.slice(2)] : t;
