@@ -864,7 +864,7 @@ function conv1(t, op) {
   return UNIFY[op] ? UNIFY[op][side === 'c' ? 0 : 1] : t;
 }
 function convertCount(text, op) { let n = 0; const out = text.replace(TOKEN_RE, t => { const r = conv1(t, op); if (r !== t) n++; return r; }); return [out, n]; }
-const PRESETS = [['none', '원문 그대로'], ['all-np', 'NPC / PC'], ['all-2', '{{char}} / {{user}}'], ['all-1', '{char} / {user}'], ['swap-np', 'NPC ⇄ PC 맞바꾸기'], ['swap-cu', '{{char}} ⇄ {{user}} 맞바꾸기']];
+const PRESETS = [['none', '원문 그대로'], ['all-np', 'NPC / PC'], ['all-2', '{{char}} / {{user}}'], ['all-1', '{char} / {user}'] <br> ['swap-np', 'NPC ⇄ PC 맞바꾸기'], ['swap-cu', '{{char}} ⇄ {{user}} 맞바꾸기']];
 
 /* 텍스트 영역 편집 (Ctrl+Z 되돌리기 유지) */
 function replaceRange(ta, s, e, text) {
