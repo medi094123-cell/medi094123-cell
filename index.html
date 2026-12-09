@@ -219,6 +219,8 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .tagchip{padding:2px 8px;border:1px solid var(--line2);color:#555;font-size:11.5px}
 
 /* 모달 */
+.toast{position:fixed;left:50%;bottom:24px;z-index:60;max-width:90vw;padding:10px 16px;background:var(--ink);color:#fff;font-size:13px;font-weight:700;transform:translateX(-50%);pointer-events:none}
+.toast.err{background:var(--warn)}
 .modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.45)}
 .modal-box{display:flex;flex-direction:column;width:min(720px,100%);max-height:90vh;border:1px solid var(--ink);background:#fff}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--ink);font-size:15px}
@@ -474,10 +476,12 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
               <option value="rus+eng">러시아어</option>
             </select>
           </div>
+          <div class="row between mt"><span class="lbl" style="margin:0">함께 섞인 언어</span><select class="select sm" id="ocrLang2"><option value="">없음 (영어는 기본 포함)</option><option value="kor">한국어</option><option value="jpn">일본어</option><option value="chi_sim">중국어 (간체)</option><option value="chi_tra">중국어 (번체)</option><option value="rus">러시아어</option><option value="deu">독일어</option><option value="fra">프랑스어</option><option value="spa">스페인어</option></select></div>
           <label class="check mt"><input type="checkbox" id="ocrUp" checked> 작은 이미지는 확대해서 인식 (정확도 ↑)</label>
+          <label class="check"><input type="checkbox" id="ocrFix" checked> 어두운 배경·흐린 글자 자동 보정 (정확도 ↑)</label>
           <label class="check"><input type="checkbox" id="ocrGray"> 흑백으로 바꿔서 인식</label>
           <label class="check"><input type="checkbox" id="ocrJoin"> 줄바꿈 합치기 (문단만 남김)</label>
-          <p class="hint">자동 감지는 사진마다 글자를 먼저 훑어보고 맞는 언어로 다시 읽어요. 처음 한 번은 인식 데이터를 내려받느라 시간이 걸려요.</p>
+          <p class="hint">자동 감지는 사진마다 글자를 먼저 훑어보고 섞여 있는 언어(한국어+영어, 한국어+일본어 등)도 함께 읽어요. 자동이 틀리면 직접 골라 주세요. 처음 한 번은 인식 데이터를 내려받느라 시간이 걸려요.</p>
         </div>
       </div>
       <div class="ocr-side">
@@ -582,8 +586,11 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
         <div class="chips" id="vtTags"></div>
       </div>
       <div class="filters">
-        <span class="lbl" style="margin:0">⇄ 치환 복사 방식</span>
-        <select class="select sm" id="vtSwap"></select>
+        <span class="lbl" style="margin:0">복사 형식</span>
+        <div class="chips" id="vtFmt"></div>
+      </div>
+      <p class="hint" id="vtFmtHint"></p>
+      <div class="filters">
         <span style="flex:1"></span>
         <small class="muted" id="vtCount"></small>
         <button class="btn sm" id="vtExport">백업 내보내기</button>
@@ -718,9 +725,16 @@ const ICONS = {
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 $$('[data-ic]').forEach(e => { e.innerHTML = ic(e.dataset.ic); });
 
+let toastEl, toastTimer;
+function toast(text, err) {
+  if (!toastEl) { toastEl = el('div', 'toast'); document.body.append(toastEl); }
+  toastEl.textContent = text; toastEl.className = 'toast' + (err ? ' err' : ''); toastEl.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
+}
 const DEFAULT_MSG = '작업 내용은 내 브라우저에만 저장돼요';
 let sayTimer;
 function say(text, err = false) {
+  if (!$('#modal').hidden || $('#msg').getBoundingClientRect().bottom < 0) toast(text, err);
   $('#msgText').textContent = text; $('#msg').classList.toggle('err', !!err);
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => { $('#msgText').textContent = DEFAULT_MSG; $('#msg').classList.remove('err'); }, err ? 7000 : 4000);
@@ -845,7 +859,7 @@ function conv1(t, op) {
   return UNIFY[op] ? UNIFY[op][side === 'c' ? 0 : 1] : t;
 }
 function convertCount(text, op) { let n = 0; const out = text.replace(TOKEN_RE, t => { const r = conv1(t, op); if (r !== t) n++; return r; }); return [out, n]; }
-const PRESETS = [['swap-cu', '{{char}} ⇄ {{user}}'], ['swap-np', 'NPC ⇄ PC'], ['all-2', '{{char}} / {{user}}로 통일'], ['all-np', 'NPC / PC로 통일'], ['all-1', '{char} / {user}로 통일']];
+const PRESETS = [['none', '원문 그대로'], ['all-np', 'NPC / PC'], ['all-2', '{{char}} / {{user}}'], ['all-1', '{char} / {user}'], ['swap-np', 'NPC ⇄ PC 맞바꾸기'], ['swap-cu', '{{char}} ⇄ {{user}} 맞바꾸기']];
 
 /* 텍스트 영역 편집 (Ctrl+Z 되돌리기 유지) */
 function replaceRange(ta, s, e, text) {
@@ -1194,7 +1208,9 @@ const IE = (() => {
 /* ================= 2. 텍스트 추출 (여러 장 · 언어 자동 감지) ================= */
 const OCR = (() => {
   const SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-  const LANGS = { 'kor+eng': '한국어', 'eng': '영어', 'deu+eng': '독일어', 'fra+eng': '프랑스어', 'spa+eng': '스페인어', 'ita+eng': '이탈리아어', 'por+eng': '포르투갈어', 'jpn+eng': '일본어', 'chi_sim+eng': '중국어', 'rus+eng': '러시아어' };
+  const NAMES = { kor: '한국어', eng: '영어', deu: '독일어', fra: '프랑스어', spa: '스페인어', ita: '이탈리아어', por: '포르투갈어', jpn: '일본어', chi_sim: '중국어(간체)', chi_tra: '중국어(번체)', rus: '러시아어' };
+  const nameOf = l => String(l || '').split('+').map(c => NAMES[c] || c).join('·');
+  const mixLang = (base, extra) => { const a = base.split('+'); if (extra && !a.includes(extra)) a.splice(1, 0, extra); return [...new Set(a)].join('+'); };
   const PROBE = 'kor+jpn+eng'; // 글자 종류를 먼저 훑어보는 용도
   const STOP = Object.fromEntries(Object.entries({
     eng: 'the and is are was of to in it that you for on with as this have not but be at they he she his her',
@@ -1232,7 +1248,7 @@ const OCR = (() => {
   }
 
   /* 목록 · 결과 그리기 */
-  const statusText = it => ({ wait: '대기 중', run: '인식 중…', done: `완료 · ${LANGS[it.lang] || ''}`, error: '실패 · 다시 눌러 주세요' })[it.status];
+  const statusText = it => ({ wait: '대기 중', run: '인식 중…', done: `완료 · ${nameOf(it.lang)}`, error: '실패 · 다시 눌러 주세요' })[it.status];
   function drawList() {
     if (!items.length) listBox.replaceChildren(el('div', 'v-empty', '추가한 이미지가 여기에 보여요'));
     else listBox.replaceChildren(...items.map(it => {
@@ -1261,7 +1277,7 @@ const OCR = (() => {
     head.append(img, meta, btns); c.append(head, ta);
     c._update = () => {
       ta.value = it.text; ta.placeholder = it.text ? '' : '글자를 찾지 못했어요';
-      info.textContent = `${LANGS[it.lang] || ''} · ${it.text.length.toLocaleString()}자`;
+      info.textContent = `${nameOf(it.lang)} · ${it.text.length.toLocaleString()}자`;
       ta.rows = Math.min(14, Math.max(3, it.text.split('\n').length + Math.ceil(it.text.length / 90)));
       c._ver = it.ver;
     };
@@ -1283,33 +1299,48 @@ const OCR = (() => {
     if (workers.has(lang)) { const w = workers.get(lang); workers.delete(lang); workers.set(lang, w); return w; }
     while (workers.size >= 3) { const [k, w] = workers.entries().next().value; workers.delete(k); w.terminate().catch(() => {}); }
     const w = await Tesseract.createWorker(lang, 1, { logger: progress });
+    try { await w.setParameters({ user_defined_dpi: '300' }); } catch {}
     workers.set(lang, w); return w;
   }
   function resetWorkers() { for (const w of workers.values()) w.terminate().catch(() => {}); workers.clear(); }
+  // 어두운 배경은 뒤집고, 흐린 글자는 대비를 늘려서 읽기 쉽게 만든다
+  function fixTone(x, w, h) {
+    const im = x.getImageData(0, 0, w, h), d = im.data, N = w * h, hist = new Uint32Array(256);
+    let sum = 0, lo = 0, hi = 255, a = 0;
+    for (let i = 0; i < d.length; i += 4) { const g = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0; d[i] = d[i + 1] = d[i + 2] = g; hist[g]++; sum += g; }
+    while (lo < 255 && (a += hist[lo]) < N * .01) lo++;
+    a = 0; while (hi > 0 && (a += hist[hi]) < N * .01) hi--;
+    const wide = hi - lo >= 40, inv = sum / N < 110;
+    for (let i = 0; i < d.length; i += 4) { let g = wide ? Math.max(0, Math.min(255, (d[i] - lo) * 255 / (hi - lo))) : d[i]; if (inv) g = 255 - g; d[i] = d[i + 1] = d[i + 2] = g; }
+    x.putImageData(im, 0, 0);
+  }
   function prep(c, maxSide = 0) {
     const big = Math.max(c.width, c.height);
     let k = $('#ocrUp').checked && big < 1800 ? Math.min(3, 1800 / big) : 1;
     if (maxSide && big * k > maxSide) k = maxSide / big;
     const o = mk(Math.max(1, Math.round(c.width * k)), Math.max(1, Math.round(c.height * k))), x = o.getContext('2d', { willReadFrequently: true });
     x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height);
+    if ($('#ocrFix').checked) fixTone(x, o.width, o.height);
     if ($('#ocrGray').checked) { const im = x.getImageData(0, 0, o.width, o.height), d = im.data; for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114; x.putImageData(im, 0, 0); }
     return o;
   }
   // 훑어본 글자로 언어 고르기: 한글 → 일본어/중국어 → 라틴 문자(자주 쓰는 단어로 영어·독일어 등 구분)
+  function latinLang(text) {
+    const words = text.toLowerCase().match(/[a-z\u00C0-\u00FF]+/g) || [], score = {};
+    for (const [lang, set] of Object.entries(STOP)) score[lang] = words.filter(w => set.has(w)).length + (MARKS[lang] ? (text.match(MARKS[lang]) || []).length * 2 : 0);
+    let best = 'eng'; for (const lang in score) if (score[lang] > score[best]) best = lang;
+    return best === 'eng' || score[best] < 2 || score[best] < score.eng * 1.2 ? 'eng' : best;
+  }
+  // 한글·가나·한자·라틴 글자 수를 세어, 섞여 있는 언어를 많은 순서대로 모두 고른다
   function detectLang(text) {
     const cnt = re => (text.match(re) || []).length;
-    const hangul = cnt(/[\uAC00-\uD7A3\u3131-\u318E]/g), kana = cnt(/[\u3040-\u30FF]/g), han = cnt(/[\u4E00-\u9FFF]/g), latin = cnt(/[A-Za-z\u00C0-\u00FF]/g);
-    const total = hangul + kana + han + latin;
-    if (total < 3) return null;
-    if (hangul >= total * 0.15) return 'kor+eng';
-    if (kana + han >= total * 0.3) return kana >= (kana + han) * 0.1 ? 'jpn+eng' : 'chi_sim+eng';
-    const words = text.toLowerCase().match(/[a-z\u00C0-\u00FF]+/g) || [];
-    const score = {};
-    for (const [lang, set] of Object.entries(STOP)) score[lang] = words.filter(w => set.has(w)).length + (MARKS[lang] ? cnt(MARKS[lang]) * 2 : 0);
-    let best = 'eng';
-    for (const lang of Object.keys(score)) if (score[lang] > score[best]) best = lang;
-    if (best === 'eng' || score[best] < 2 || score[best] < score.eng * 1.2) return 'eng';
-    return best + '+eng';
+    const kor = cnt(/[\uAC00-\uD7A3\u3131-\u318E]/g), kana = cnt(/[\u3040-\u30FF]/g), han = cnt(/[\u4E00-\u9FFF]/g), lat = cnt(/[A-Za-z\u00C0-\u00FF]/g);
+    const total = kor + kana + han + lat; if (total < 3) return null;
+    const cjk = kana ? 'jpn' : han > kor ? 'chi_sim' : '';
+    const parts = [['kor', kor], [cjk, kana + han], [latinLang(text), lat]].filter(p => p[0] && p[1] > 0).sort((a, b) => b[1] - a[1]);
+    const codes = parts.filter((p, i) => i === 0 || p[1] >= Math.max(3, total * 0.08)).map(p => p[0]);
+    if (!codes.includes('eng')) codes.push('eng');
+    return codes.join('+');
   }
   function progress(m) {
     const t = STEPS[m.status]; if (!t) return;
@@ -1333,7 +1364,7 @@ const OCR = (() => {
       lang = detectLang(data.text || '') || 'kor+eng';
     }
     if (!items.includes(it)) return false;
-    pr.phase = 'final'; pr.label = `${n + 1}/${pr.total} · ${LANGS[lang]}로 읽는 중`;
+    lang = mixLang(lang, $('#ocrLang2').value); pr.phase = 'final'; pr.label = `${n + 1}/${pr.total} · ${nameOf(lang)}로 읽는 중`;
     const w = await getWorker(lang);
     const { data } = await w.recognize(prep(it.canvas));
     if (!items.includes(it)) return false;
@@ -1511,7 +1542,7 @@ const OOC = (() => {
 const Vault = (() => {
   let items = store.get('ooc-vault', []); if (!Array.isArray(items)) items = [];
   let tagCache = [];
-  const st = { q: '', kind: 'all', tag: null, sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), swap: store.get('vt-swap', 'swap-cu') };
+  const st = { q: '', kind: 'all', tag: null, sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: store.get('vt-fmt', 'none') };
   const persist = () => { if (!store.set('ooc-vault', items)) say('저장 공간이 가득 찼어요 · 백업 후 오래된 글을 정리해 주세요', true); };
   const get = id => items.find(x => x.id === id);
   const sorters = { new: (a, b) => b.updated - a.updated, old: (a, b) => a.created - b.created, title: (a, b) => a.title.localeCompare(b.title, 'ko'), len: (a, b) => b.text.length - a.text.length };
@@ -1531,14 +1562,14 @@ const Vault = (() => {
     const veiled = it.nsfw && st.veil;
     return `<article class="card" data-id="${it.id}" tabindex="0">
       <div class="card-top"><span class="count">${it.text.length.toLocaleString()}자</span>
-        <button class="icon-btn" data-act="copy" title="복사">${ic('copy')}</button><button class="icon-btn" data-act="swap" title="치환 복사">${ic('swap')}</button></div>
+        <button class="icon-btn" data-act="copy" title="복사">${ic('copy')}</button></div>
       <h3 class="card-title">${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}<span>${esc(it.title)}</span></h3>
-      ${veiled ? '<div class="veil"><b>19</b><span>성인 내용이 있어서 목록에선 가려 두었어요</span><span class="go">글에서 확인하기 →</span></div>' : `<div class="card-body">${hl(it.text.slice(0, 400))}</div>`}
+      ${veiled ? '<div class="veil"><b>19</b><span>성인 내용이 있어서 목록에선 가려 두었어요</span><span class="go">글에서 확인하기 →</span></div>' : `<div class="card-body">${hl(conv(it.text.slice(0, 400)))}</div>`}
       ${it.tags.length ? `<div class="card-tags">${it.tags.map(t => '#' + esc(t)).join(' ')}</div>` : ''}
     </article>`;
   }
   function render() {
-    const counts = new Map(); items.forEach(it => it.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+    syncFmt(); const counts = new Map(); items.forEach(it => it.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
     if (st.tag && !counts.has(st.tag)) st.tag = null;
     tagCache = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, 'ko'));
     OOC.renderTagPick(tagCache);
@@ -1551,27 +1582,28 @@ const Vault = (() => {
     }
     box.innerHTML = list.map(card).join('');
   }
-  const copyItem = async it => { await copyText(it.text); say(`'${it.title}' 복사했어요`); };
-  const swapCopy = async it => {
-    const [out, n] = convertCount(it.text, st.swap), name = PRESETS.find(p => p[0] === st.swap)?.[1] || '';
-    await copyText(out); say(n ? `${name} 적용해서 복사했어요 (${n}곳)` : '바꿀 표기가 없어서 원문 그대로 복사했어요');
-  };
+  const conv = t => st.fmt === 'none' ? t : convertCount(t, st.fmt)[0];
+  async function copyItem(it, raw) {
+    const plain = raw || st.fmt === 'none', [out, n] = plain ? [it.text, 0] : convertCount(it.text, st.fmt);
+    await copyText(out);
+    say(plain ? `'${it.title}' 복사했어요` : n ? `'${it.title}' · ${fmtName()} 형식으로 복사했어요 (${n}곳 바뀜)` : `'${it.title}' 복사했어요 · 바꿀 표기가 없어서 원문 그대로예요`);
+  }
   function detail(it) {
     const body = el('div'), meta = el('div', 'md-meta');
     meta.innerHTML = `${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${it.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.text.length.toLocaleString()}자 · ${fmtDate(it.updated)}</span>`;
-    const txt = el('div', 'md-text'); txt.innerHTML = hl(it.text); body.append(meta, txt);
+    const txt = el('div', 'md-text'); txt.innerHTML = hl(conv(it.text)); body.append(meta, txt);
     Modal.open(it.title, body, [
       { label: '삭제', cls: 'ghost', keep: true, fn: () => { if (confirm(`'${it.title}'을(를) 삭제할까요?`)) { Modal.close(); remove(it.id); } } },
       { label: '편집', fn: () => OOC.edit(it) },
       { label: '공유', fn: () => shareItem(it) },
-      { label: '치환 복사', keep: true, fn: () => swapCopy(it) },
+      ...(st.fmt === 'none' ? [] : [{ label: '원문 복사', keep: true, fn: () => copyItem(it, true) }]),
       { label: '복사', cls: 'dark', keep: true, fn: () => copyItem(it) }
     ]);
   }
   $('#vtCards').addEventListener('click', e => {
     const c = e.target.closest('.card'); if (!c) return; const it = get(c.dataset.id); if (!it) return;
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'copy') copyItem(it); else if (act === 'swap') swapCopy(it); else detail(it);
+    if (act === 'copy') copyItem(it); else detail(it);
   });
   $('#vtCards').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('card')) { const it = get(e.target.dataset.id); if (it) detail(it); } });
   $('#vtQ').addEventListener('input', e => { st.q = e.target.value; render(); });
@@ -1585,9 +1617,15 @@ const Vault = (() => {
   $$('input[name=vtSort]').forEach(r => { r.checked = r.value === st.sort; r.onchange = () => { st.sort = r.value; store.set('vt-sort', st.sort); render(); }; });
   $('#vtVeil').checked = st.veil; $('#vtVeil').onchange = e => { st.veil = e.target.checked; store.set('vt-veil', st.veil); render(); };
   document.addEventListener('click', e => { if (!$('#vtDD').contains(e.target)) $('#vtDD').open = false; });
-  const sw = $('#vtSwap'); PRESETS.forEach(([v, l]) => { const o = el('option', '', l); o.value = v; sw.append(o); }); sw.value = st.swap;
-  sw.onchange = () => { st.swap = sw.value; store.set('vt-swap', st.swap); };
-
+  const fb = $('#vtFmt');
+  PRESETS.forEach(([v, l]) => { const b = el('button', 'chip', l); b.type = 'button'; b.dataset.v = v; fb.append(b); });
+  const fmtName = () => PRESETS.find(p => p[0] === st.fmt)?.[1] || '';
+  function syncFmt() {
+    if (!PRESETS.some(p => p[0] === st.fmt)) st.fmt = 'none';
+    $$('#vtFmt .chip').forEach(b => b.classList.toggle('on', b.dataset.v === st.fmt));
+    $('#vtFmtHint').textContent = st.fmt === 'none' ? '형식을 고르면 아래 카드 미리보기와 복사가 그 형식으로 바뀌어요. 보관된 원문은 그대로예요.' : `지금 "${fmtName()}" 형식으로 보이고 복사돼요. 보관된 원문은 그대로예요.`;
+  }
+  fb.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; st.fmt = b.dataset.v; store.set('vt-fmt', st.fmt); render(); say(`복사 형식: ${fmtName()}`); });
   function sanitize(r) {
     if (!r || typeof r.text !== 'string') return null;
     return { id: typeof r.id === 'string' && r.id ? r.id : uid(), title: String(r.title || firstLine(r.text)).slice(0, 200), text: r.text, tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean).slice(0, 20) : [], nsfw: !!r.nsfw, created: +r.created || Date.now(), updated: +r.updated || +r.created || Date.now() };
@@ -1603,7 +1641,8 @@ const Vault = (() => {
       let add = 0, upd = 0;
       for (const raw of list) { const it = sanitize(raw); if (!it) continue; const old = get(it.id); if (!old) { items.push(it); add++; } else if (it.updated > old.updated) { Object.assign(old, it); upd++; } }
       if (Array.isArray(data.links)) Links.merge(data.links);
-      persist(); render(); say(`가져오기 완료 · 새 글 ${add}개, 갱신 ${upd}개`);
+      const sm = Array.isArray(data.scoreModels) ? Score.merge(data.scoreModels) : 0;
+      persist(); render(); say(`가져오기 완료 · 새 글 ${add}개, 갱신 ${upd}개${sm ? `, AI 모델 ${sm}개` : ''}`);
     } catch { say('백업 파일을 읽을 수 없어요', true); }
   };
   render();
@@ -1757,27 +1796,25 @@ const Score = (() => {
   $('#scInterval').value = String(interval); $('#scInterval').onchange = e => { interval = +e.target.value; store.set('sc-interval', interval); schedule(); };
   document.addEventListener('visibilitychange', () => { if (visible()) wake(); });
   schedule(); paint();
-  return { wake };
+  function merge(arr) {
+    let n = 0;
+    for (const raw of arr) {
+      const name = clean(raw);
+      if (!norm(name) || watch.length >= 100 || watch.some(x => norm(x) === norm(name))) continue;
+      watch.push(name); n++;
+    }
+    if (n) { store.set('sc-models', watch); paint(); if (mode !== 'fallback') refresh(); }
+    return n;
+  }
+  return { wake, merge };
 })();
 
 /* ================= 6. 바로가기 (이용자마다 따로) ================= */
 const Links = (() => {
-  // 이전 버전에서 보이던 목록. 이미 이 사이트를 써 온 브라우저(보관소에 글이 있는 브라우저)에만 한 번 옮겨요.
-  // 처음 들어온 사람은 빈 목록에서 시작해 각자 추가해요.
-  const PREV = [
-    { name: '포스타입', url: 'https://www.postype.com/' },
-    { name: 'Gemini', url: 'https://gemini.google.com/app' },
-    { name: '클로드', url: 'https://share.google/rHY1ts7aTeTR8Fv95' },
-    { name: 'mp3 변환', url: 'https://notube.net/kr/youtube-app-474' },
-    { name: '트위터 영상/움짤 저장', url: 'https://twittervideodownloader.com/en/' }
-  ];
-  let list = store.get('qt-links', null);
+  // 바로가기도 이 브라우저에만 저장돼요. 코드에 미리 들어 있는 목록은 없어서 사용자마다 각자 추가한 것만 보여요.
+  let list = store.get('qt-links', []);
+  if (!Array.isArray(list)) list = [];
   const save = () => store.set('qt-links', list);
-  if (!Array.isArray(list)) {
-    const vault = store.get('ooc-vault', []);
-    list = Array.isArray(vault) && vault.length ? PREV.map(x => ({ ...x })) : [];
-    save();
-  }
   let editing = false, editIdx = -1;
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
   const hint = (t, c = '') => { $('#lkHint').textContent = t; $('#lkHint').className = 'hint' + (c ? ' ' + c : ''); };
