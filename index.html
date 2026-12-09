@@ -387,7 +387,6 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <div class="lbl-row mt">허용 범위 <small>높을수록 비슷한 색까지 지워요</small></div>
           <div class="ctl"><input type="range" id="bgTolR" min="0" max="100" value="18"><div class="step"><button data-d="-1">−</button><input id="bgTol" type="number" min="0" max="100" value="18"><button data-d="1">+</button></div></div>
           <label class="check"><input type="checkbox" id="bgSoft" checked> 가장자리 부드럽게</label>
-          <label class="check"><input type="checkbox" id="bgPocket" checked> 머리카락 사이·갇힌 배경도 지우기</label>
           <button class="btn dark block" id="bgRun">배경 지우기</button>
         </div>
         <div class="sec tool" data-tool="bg" hidden>
@@ -427,7 +426,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
             <button class="btn sm" id="ieUndo">↶ 되돌리기</button>
             <button class="btn sm" id="ieReset">원본으로</button>
             <button class="btn sm ghost" id="ieClear">비우기</button>
-            <div class="seg sm" id="ieBg"><button data-v="chk" class="on">투명</button><button data-v="light">라이트</button><button data-v="dark">다크</button></div>
+            <div class="seg sm" id="ieBg"><button data-v="chk" class="on">체크</button><button data-v="light">밝게</button><button data-v="dark">어둡게</button></div>
           </div>
         </div>
         <div class="stage chk" id="ieStage">
@@ -1085,102 +1084,46 @@ const IE = (() => {
   [view, selBox].forEach(t => { t.addEventListener('pointerup', endDrag); t.addEventListener('pointercancel', endDrag); });
 
   /* 배경 투명화 */
-  /* 배경 투명화: 모서리·가장자리에서 출발해 '바로 옆 배경색'을 따라가며 퍼져요 (그라데이션 배경 OK, 갑작스런 색 변화에서는 멈춰요) */
+  function edgeColor(d, W, H) {
+    const buckets = new Map();
+    const add = k => { const i = k * 4; if (d[i + 3] < 128) return; const key = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4); let b = buckets.get(key); if (!b) buckets.set(key, b = [0, 0, 0, 0]); b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++; };
+    for (let x = 0; x < W; x++) { add(x); add((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { add(y * W); add(y * W + W - 1); }
+    let best = null; for (const b of buckets.values()) if (!best || b[3] > best[3]) best = b;
+    return best ? [best[0] / best[3], best[1] / best[3], best[2] / best[3]] : null;
+  }
   function removeBg(mode, p) {
     if (!work) return;
-    const W = work.width, H = work.height, N = W * H, out = clone(work), cx = out.getContext('2d', { willReadFrequently: true });
-    const im = cx.getImageData(0, 0, W, H), d = im.data;
-    const tol = +$('#bgTol').value / 100 * 441.7, soft = $('#bgSoft').checked;
-    const lt = Math.max(6, tol * 0.45), lt2 = lt * lt, step2 = Math.max(5, lt * 0.4) ** 2;
-    const rr = new Float32Array(N), rg = new Float32Array(N), rb = new Float32Array(N), seen = new Uint8Array(N);
-    const dist = (i, k) => Math.hypot(d[i] - rr[k], d[i + 1] - rg[k], d[i + 2] - rb[k]);
-    const setRef = (k, c) => { rr[k] = c[0]; rg[k] = c[1]; rb[k] = c[2]; };
-    function tryJ(j, k, st) {
-      if (seen[j]) return; const i = j * 4, pi = k * 4;
-      if (d[i + 3] !== 0) {
-        const a = d[i] - rr[k], b = d[i + 1] - rg[k], c = d[i + 2] - rb[k];
-        if (a * a + b * b + c * c > lt2) return;
-        const e = d[i] - d[pi], f = d[i + 1] - d[pi + 1], g = d[i + 2] - d[pi + 2];
-        if (e * e + f * f + g * g > step2) return;
-        rr[j] = rr[k] + a * 0.12; rg[j] = rg[k] + b * 0.12; rb[j] = rb[k] + c * 0.12;
-      } else { rr[j] = rr[k]; rg[j] = rg[k]; rb[j] = rb[k]; }
-      seen[j] = 1; st.push(j);
-    }
-    function grow(st, cap) {
-      const got = [];
-      while (st.length) {
-        const k = st.pop(); got.push(k); if (cap && got.length > cap) break;
-        const xx = k % W;
-        if (xx > 0) tryJ(k - 1, k, st); if (xx < W - 1) tryJ(k + 1, k, st); if (k >= W) tryJ(k - W, k, st); if (k < N - W) tryJ(k + W, k, st);
-      }
-      for (const k of st) got.push(k);
-      return got;
-    }
-    const R = [];
+    const W = work.width, H = work.height, out = clone(work), x = out.getContext('2d', { willReadFrequently: true });
+    const im = x.getImageData(0, 0, W, H), d = im.data;
+    let ref, seeds = [];
     if (mode === 'click') {
-      const k = Math.min(p.y, H - 1) * W + Math.min(p.x, W - 1), i = k * 4;
+      const px = Math.min(p.x, W - 1), py = Math.min(p.y, H - 1), k = py * W + px, i = k * 4;
       if (d[i + 3] === 0) return say('이미 투명한 곳이에요');
-      setRef(k, [d[i], d[i + 1], d[i + 2]]); seen[k] = 1; grow([k]).forEach(j => R.push(j));
-    } else if (mode === 'color') {
-      const c = CP.rgb(), t2 = tol * tol;
-      for (let k = 0; k < N; k++) { const i = k * 4; if (d[i + 3] && (d[i] - c[0]) ** 2 + (d[i + 1] - c[1]) ** 2 + (d[i + 2] - c[2]) ** 2 <= t2) { setRef(k, c); seen[k] = 1; R.push(k); } }
-    } else {
-      const avg = (u, v) => { let r = 0, g = 0, b = 0, n = 0; for (let y = Math.max(0, v - 2); y <= Math.min(H - 1, v + 2); y++) for (let x = Math.max(0, u - 2); x <= Math.min(W - 1, u + 2); x++) { const i = (y * W + x) * 4; if (d[i + 3] < 128) continue; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } return n ? [r / n, g / n, b / n] : null; };
-      const cor = [avg(2, 2), avg(W - 3, 2), avg(2, H - 3), avg(W - 3, H - 3)];
-      const lerp = (a, b, t) => a && b ? a.map((v, i) => v + (b[i] - v) * t) : (a || b);
-      const st = [];
-      for (let q = 0; q <= 24; q++) {
-        const t = q / 24, u = Math.round(t * (W - 1)), v = Math.round(t * (H - 1));
-        for (const [px, py, ex] of [[u, 0, lerp(cor[0], cor[1], t)], [u, H - 1, lerp(cor[2], cor[3], t)], [0, v, lerp(cor[0], cor[2], t)], [W - 1, v, lerp(cor[1], cor[3], t)]]) {
-          const c = avg(px, py), k = py * W + px; if (!c || seen[k] || d[k * 4 + 3] === 0) continue;
-          if (ex && Math.hypot(c[0] - ex[0], c[1] - ex[1], c[2] - ex[2]) > lt * 1.5) continue;   // 가장자리에 걸친 인물은 시작점에서 제외
-          setRef(k, c); seen[k] = 1; st.push(k);
-        }
-      }
-      if (!st.length) return say('가장자리가 이미 투명하거나 배경색을 찾지 못했어요', true);
-      grow(st).forEach(j => R.push(j));
-      /* 머리카락 사이·갇힌 배경: 지워진 곳 6px 안쪽에서 바로 옆 배경색과 닮은 작은 조각만 같이 지워요 (큰 덩어리는 본체로 보고 남겨요) */
-      if ($('#bgPocket').checked) {
-        const lv = new Uint8Array(N), tried = new Uint8Array(N), cap = Math.max(300, N * 0.0025), all = [];
-        let fr = R.slice();
-        for (let rd = 0; rd < 6; rd++) {
-          const nx = [];
-          for (const k of fr) { const xx = k % W; for (const j of [xx > 0 ? k - 1 : -1, xx < W - 1 ? k + 1 : -1, k >= W ? k - W : -1, k < N - W ? k + W : -1]) if (j >= 0 && !seen[j] && !lv[j]) { lv[j] = 1; rr[j] = rr[k]; rg[j] = rg[k]; rb[j] = rb[k]; nx.push(j); all.push(j); } }
-          fr = nx;
-        }
-        for (const k0 of all) {
-          if (seen[k0] || tried[k0] || d[k0 * 4 + 3] === 0 || dist(k0 * 4, k0) > lt * 0.7) continue;
-          seen[k0] = 1; const got = grow([k0], cap);
-          if (got.length > cap) got.forEach(j => { seen[j] = 0; tried[j] = 1; }); else got.forEach(j => R.push(j));
-        }
-      }
+      ref = [d[i], d[i + 1], d[i + 2]]; seeds = [k];
+    } else if (mode === 'color') ref = CP.rgb();
+    else {
+      ref = edgeColor(d, W, H); if (!ref) return say('가장자리가 이미 투명해요');
+      for (let xx = 0; xx < W; xx++) seeds.push(xx, (H - 1) * W + xx);
+      for (let yy = 0; yy < H; yy++) seeds.push(yy * W, yy * W + W - 1);
     }
-    if (!R.length) return say('지울 배경을 찾지 못했어요 · 허용 범위를 올려 보세요', true);
-    /* 가장자리 다듬기: 지워진 곳 바로 바깥 2픽셀을 '배경이 섞인 정도'만큼 투명하게 하고, 배경색이 번진 색은 가까운 진짜 색으로 바꿔요 */
-    const band = new Uint8Array(N), M = R.slice(), core = lt * 0.35; let n = 0;
-    if (soft && mode !== 'color') {
-      let ring = R;
-      for (let rd = 0; rd < 2; rd++) {
-        const nx = [];
-        for (const k of ring) { const xx = k % W; for (const j of [xx > 0 ? k - 1 : -1, xx < W - 1 ? k + 1 : -1, k >= W ? k - W : -1, k < N - W ? k + W : -1]) if (j >= 0 && !seen[j] && !band[j] && d[j * 4 + 3]) { band[j] = 1; rr[j] = rr[k]; rg[j] = rg[k]; rb[j] = rb[k]; nx.push(j); M.push(j); } }
-        ring = nx;
+    const tol = +$('#bgTol').value / 100 * 441.7, soft = $('#bgSoft').checked ? Math.max(10, tol * 0.6) : 0, lim = (tol + soft) ** 2;
+    const near = k => { const i = k * 4; if (d[i + 3] === 0) return true; const a = d[i] - ref[0], b = d[i + 1] - ref[1], c = d[i + 2] - ref[2]; return a * a + b * b + c * c <= lim; };
+    const apply = k => { const i = k * 4; const dist = Math.hypot(d[i] - ref[0], d[i + 1] - ref[1], d[i + 2] - ref[2]); d[i + 3] = dist <= tol ? 0 : Math.round(d[i + 3] * Math.min(1, (dist - tol) / soft)); };
+    let n = 0;
+    if (mode === 'color') { for (let k = 0; k < W * H; k++) if (d[k * 4 + 3] && near(k)) { apply(k); n++; } }
+    else {
+      const seen = new Uint8Array(W * H), st = [];
+      const visit = j => { if (!seen[j] && near(j)) { seen[j] = 1; st.push(j); } };
+      seeds.forEach(visit);
+      while (st.length) {
+        const k = st.pop(); if (d[k * 4 + 3]) { apply(k); n++; }
+        const xx = k % W;
+        if (xx > 0) visit(k - 1); if (xx < W - 1) visit(k + 1); if (k >= W) visit(k - W); if (k < W * H - W) visit(k + W);
       }
-    }
-    for (const k of M) {
-      const i = k * 4; if (!d[i + 3]) continue;
-      const inBand = band[k], ds = dist(i, k);
-      if (!inBand) { n++; if (!soft || ds <= core) { d[i + 3] = 0; continue; } }
-      let f = -1, fd = 0; const x0 = k % W, y0 = (k / W) | 0;
-      for (let dy = -3; dy <= 3; dy++) { const yy = y0 + dy; if (yy < 0 || yy >= H) continue; for (let dx = -3; dx <= 3; dx++) { const xx = x0 + dx; if (xx < 0 || xx >= W) continue; const j = yy * W + xx; if (seen[j] || band[j] || !d[j * 4 + 3]) continue; const q = (d[j * 4] - rr[k]) ** 2 + (d[j * 4 + 1] - rg[k]) ** 2 + (d[j * 4 + 2] - rb[k]) ** 2; if (q > fd) { fd = q; f = j; } } }
-      if (f < 0) { if (inBand) continue; d[i + 3] = 0; continue; }
-      const a = Math.min(1, ds / Math.sqrt(fd));
-      if (inBand && a >= 0.97) continue;
-      if (a < 0.12) { d[i + 3] = 0; continue; }
-      if (a < 0.85) { d[i] = d[f * 4]; d[i + 1] = d[f * 4 + 1]; d[i + 2] = d[f * 4 + 2]; }
-      d[i + 3] = Math.round(d[i + 3] * a);
     }
     if (!n) return say('지울 배경을 찾지 못했어요 · 허용 범위를 올려 보세요', true);
-    cx.putImageData(im, 0, 0); setWork(out); bgView.set('chk'); stage.className = 'stage chk';
+    x.putImageData(im, 0, 0); setWork(out); bgView.set('chk'); stage.className = 'stage chk';
     say(`배경 ${n.toLocaleString()}픽셀을 투명하게 만들었어요`);
   }
   $('#bgRun').onclick = () => removeBg(bgMode.value);
