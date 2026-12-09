@@ -857,7 +857,7 @@ const UNIFY = { 'all-np': ['NPC', 'PC'], 'all-2': ['{{char}}', '{{user}}'], 'all
 function conv1(t, op) {
   const l = t.toLowerCase(), side = (t === 'NPC' || l.includes('char')) ? 'c' : 'u';
   const form = t === 'NPC' ? 'npc' : t === 'PC' ? 'pc' : l.startsWith('{{') ? (side === 'c' ? 'c2' : 'u2') : (side === 'c' ? 'c1' : 'u1');
-  if (op === 'swap-np') return form === 'npc' ? 'PC' : form === 'pc' ? 'NPC' : t;
+  if (op === 'swap-np') return side === 'c' ? 'PC' : 'NPC';
   if (op === 'swap-cu') return { c2: '{{user}}', u2: '{{char}}', c1: '{user}', u1: '{char}' }[form] || t;
   if (op.startsWith('c:')) return side === 'c' ? FORMS.c[op.slice(2)] : t;
   if (op.startsWith('u:')) return side === 'u' ? FORMS.u[op.slice(2)] : t;
