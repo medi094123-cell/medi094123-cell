@@ -857,18 +857,16 @@ const UNIFY = { 'all-np': ['NPC', 'PC'], 'all-2': ['{{char}}', '{{user}}'], 'all
 function conv1(t, op) {
   const l = t.toLowerCase();
   const side = (l === 'npc' || l.includes('char')) ? 'c' : 'u';
-  const form = l === 'npc' ? 'npc' : l === 'pc' ? 'pc' : l.startsWith('{{') ? (side === 'c' ? 'c2' : 'u2') : (side === 'c' ? 'c1' : 'u1');
 
-  // 현재 토큰의 표기 형식을 그대로 유지하면서 NPC/PC 역할만 교환해요.
-  // NPC ↔ PC, {{char}} ↔ {{user}}, {char} ↔ {user}를 각각 같은 형식 안에서 처리합니다.
+  // 맞바꾸기는 입력된 토큰 표기 형식을 기준으로 1:1 교환합니다.
+  // 따라서 {char}/{user} 또는 {{char}}/{{user}}가 NPC/PC로 바뀌지 않습니다.
   if (op === 'swap' || op === 'swap-np' || op === 'swap-cu') {
-    if (form === 'npc') return 'PC';
-    if (form === 'pc') return 'NPC';
-    if (form === 'c2') return '{{user}}';
-    if (form === 'u2') return '{{char}}';
-    if (form === 'c1') return '{user}';
-    if (form === 'u1') return '{char}';
-    return t;
+    const swapMap = {
+      'npc': 'PC', 'pc': 'NPC',
+      '{{char}}': '{{user}}', '{{user}}': '{{char}}',
+      '{char}': '{user}', '{user}': '{char}'
+    };
+    return Object.prototype.hasOwnProperty.call(swapMap, l) ? swapMap[l] : t;
   }
   if (op.startsWith('c:')) return side === 'c' ? FORMS.c[op.slice(2)] : t;
   if (op.startsWith('u:')) return side === 'u' ? FORMS.u[op.slice(2)] : t;
