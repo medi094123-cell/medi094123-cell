@@ -84,10 +84,8 @@ details.sec>.body{padding:0 16px 16px}
 .select{width:auto;padding:0 6px;font-size:12.5px;font-weight:600;cursor:pointer}
 .select.sm{height:30px}
 .textarea{height:auto;padding:12px 14px;line-height:1.75;resize:vertical}
-.textarea.flat{flex:1;min-height:520px;border:0;resize:none}
 .title-in{height:42px;font-size:15px;font-weight:700}
 .input:focus,.select:focus,.textarea:focus,.btn:focus-visible,.tab:focus-visible,.chip:focus-visible,.card:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
-.textarea.flat:focus{outline:0}
 .seg{display:flex;border:1px solid var(--ink)}
 .seg button{flex:1;height:34px;padding:0 6px;border:0;border-right:1px solid var(--ink);background:#fff;color:var(--sub);font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer}
 .seg button:last-child{border-right:0}
@@ -163,11 +161,33 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .cp-nums input::-webkit-inner-spin-button{-webkit-appearance:none}
 
 /* 텍스트 추출 */
-.ocr-thumb{display:grid;place-items:center;min-height:160px;padding:10px;border:1px dashed #aaa;color:var(--muted);font-size:12.5px;text-align:center}
-.ocr-thumb canvas{max-width:100%;max-height:340px}
-.ocr-thumb.drag{border-color:var(--ink);background:var(--soft)}
+.ocr-top{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+.ocr-top.drag .ocr-drop{border-color:var(--ink);background:var(--soft)}
+.ocr-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:360px;padding:24px;border:1.5px dashed #b5b5b5;text-align:center}
+.ocr-drop h3{margin:0;font-size:16px}
+.ocr-drop .dz-ic{margin:0 auto 2px}
+.ocr-opts{width:100%;max-width:340px;margin-top:8px;padding-top:12px;border-top:1px solid var(--line);text-align:left}
+.ocr-side{display:flex;flex-direction:column;min-width:0;min-height:360px}
+.ocr-side .h{margin-bottom:10px}
+.ocr-list{display:flex;flex:1;flex-direction:column;gap:8px;max-height:400px;overflow:auto}
+.ocr-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line2)}
+.ocr-item img,.res-head img{flex-shrink:0;width:56px;height:56px;border:1px solid var(--line);background:#fff;object-fit:contain}
+.ocr-meta{flex:1;min-width:0}
+.ocr-meta b{display:block;overflow:hidden;font-size:13.5px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+.ocr-meta small{font-size:12px;color:var(--muted)}
+.ocr-meta small.run{color:var(--ink);font-weight:700}
+.ocr-meta small.done{color:var(--ok)}
+.ocr-meta small.error{color:var(--warn)}
+.ocr-foot{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
 .prog{height:4px;margin-top:12px;background:var(--line)}
 .prog i{display:block;width:0;height:100%;background:var(--ink);transition:width .2s}
+.ocr-res{border-top:1px solid var(--ink)}
+.res-list{display:grid;gap:10px;padding:16px}
+.res-card{border:1px solid var(--line2)}
+.res-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line)}
+.res-head img{width:40px;height:40px}
+.res-text{display:block;width:100%;min-height:90px;max-height:460px;padding:14px 16px;border:0;font:inherit;font-size:14px;line-height:1.75;resize:vertical;field-sizing:content}
+.res-text:focus{outline:2px solid var(--ink);outline-offset:-2px}
 
 /* OOC 보관소 */
 .vault-top{padding:16px;border-bottom:1px solid var(--line)}
@@ -257,7 +277,8 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
   .split.wide-side>.side{border-left:0;border-top:1px solid var(--ink);border-bottom:0}
   #p-image .main{order:-1;border-bottom:1px solid var(--ink)}
   .stage{min-height:340px}
-  .textarea.flat{min-height:300px}
+  .ocr-top{grid-template-columns:1fr}
+  .ocr-drop,.ocr-side{min-height:0}
   .lk-form{grid-template-columns:1fr}
   .cards,.sc-cards{grid-template-columns:1fr 1fr}
 }
@@ -426,40 +447,53 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 
   <!-- ===== 2. 텍스트 추출 ===== -->
   <section class="panel" id="p-ocr">
-    <div class="split">
-      <aside class="side">
-        <div class="sec">
-          <label class="btn dark block" for="ocrFile"><i data-ic="upload"></i>이미지 열기</label>
-          <input id="ocrFile" type="file" accept="image/*" hidden>
-          <button class="btn block mt" id="ocrFromEditor">편집 중인 이미지 가져오기</button>
-          <p class="hint">드래그 앤 드롭 · Ctrl+V 붙여넣기 지원</p>
+    <div class="ocr-top" id="ocrTop">
+      <div class="ocr-drop">
+        <div class="dz-ic"><i data-ic="text"></i></div>
+        <h3>드래그 앤 드롭, 이미지 업로드 또는 붙여넣기</h3>
+        <p class="hint" style="margin:0">여러 장을 한 번에 넣을 수 있어요 · JPG, PNG, GIF, WebP</p>
+        <div class="row" style="justify-content:center">
+          <label class="btn dark" for="ocrFile"><i data-ic="upload"></i>찾아보기</label>
+          <input id="ocrFile" type="file" accept="image/*" multiple hidden>
+          <button class="btn" id="ocrFromEditor">편집 중인 이미지 가져오기</button>
         </div>
-        <div class="sec">
-          <span class="lbl">인식 언어</span>
-          <select class="select" id="ocrLang" style="width:100%;height:36px">
-            <option value="kor+eng">한국어 + 영어</option>
-            <option value="kor">한국어</option>
-            <option value="eng">영어</option>
-            <option value="jpn+eng">일본어 + 영어</option>
-            <option value="chi_sim+eng">중국어(간체) + 영어</option>
-          </select>
+        <div class="ocr-opts">
+          <div class="row between">
+            <span class="lbl" style="margin:0">인식 언어</span>
+            <select class="select sm" id="ocrLang">
+              <option value="auto">자동 감지 (추천)</option>
+              <option value="kor+eng">한국어</option>
+              <option value="eng">영어</option>
+              <option value="deu+eng">독일어</option>
+              <option value="fra+eng">프랑스어</option>
+              <option value="spa+eng">스페인어</option>
+              <option value="ita+eng">이탈리아어</option>
+              <option value="por+eng">포르투갈어</option>
+              <option value="jpn+eng">일본어</option>
+              <option value="chi_sim+eng">중국어 (간체)</option>
+              <option value="rus+eng">러시아어</option>
+            </select>
+          </div>
           <label class="check mt"><input type="checkbox" id="ocrUp" checked> 작은 이미지는 확대해서 인식 (정확도 ↑)</label>
           <label class="check"><input type="checkbox" id="ocrGray"> 흑백으로 바꿔서 인식</label>
           <label class="check"><input type="checkbox" id="ocrJoin"> 줄바꿈 합치기 (문단만 남김)</label>
-          <button class="btn dark block mt" id="ocrRun">텍스트 추출</button>
-          <div class="prog" id="ocrProg" hidden><i></i></div>
-          <p class="hint" id="ocrState"></p>
-          <p class="hint">처음 한 번은 인식 데이터를 내려받느라 시간이 걸려요. 이미지는 서버로 보내지 않고 내 브라우저에서 인식해요.</p>
+          <p class="hint">자동 감지는 사진마다 글자를 먼저 훑어보고 맞는 언어로 다시 읽어요. 처음 한 번은 인식 데이터를 내려받느라 시간이 걸려요.</p>
         </div>
-        <div class="sec"><div class="ocr-thumb" id="ocrThumb">이미지를 넣으면 여기에 보여요</div></div>
-      </aside>
-      <div class="main">
-        <div class="stage-head">
-          <b>추출 결과</b>
-          <div class="row"><button class="btn sm" id="ocrCopy"><i data-ic="copy"></i>복사</button><button class="btn sm" id="ocrSend">OOC 작업대로 보내기</button><button class="btn sm ghost" id="ocrClear">지우기</button></div>
-        </div>
-        <textarea class="textarea flat" id="ocrOut" placeholder="추출한 텍스트가 여기에 나와요. 바로 고칠 수 있어요."></textarea>
       </div>
+      <div class="ocr-side">
+        <div class="h">추가한 이미지 <small id="ocrCount">0장</small></div>
+        <div class="ocr-list" id="ocrList"></div>
+        <div class="prog" id="ocrProg" hidden><i></i></div>
+        <p class="hint" id="ocrState"></p>
+        <div class="ocr-foot"><button class="btn ghost" id="ocrClearAll">모두 지우기</button><button class="btn dark" id="ocrRun">텍스트 추출</button></div>
+      </div>
+    </div>
+    <div class="ocr-res" id="ocrRes" hidden>
+      <div class="bar sub">
+        <b id="ocrResCount">결과 (0)</b>
+        <div class="bar-r"><button class="btn sm" id="ocrRestart">↻ 다시 시작</button><button class="btn sm" id="ocrCopyAll"><i data-ic="copy"></i>모두 복사</button><button class="btn sm dark" id="ocrDlAll">모두 다운로드</button></div>
+      </div>
+      <div class="res-list" id="ocrResList"></div>
     </div>
   </section>
 
@@ -595,8 +629,8 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
   <!-- ===== 6. 바로가기 ===== -->
   <section class="panel" id="p-links">
     <div class="bar sub">
-      <p class="msg"><span class="sq"></span><span>자주 가는 사이트</span></p>
-      <div class="bar-r"><button class="btn sm" id="lkEdit">편집</button><button class="btn sm ghost" id="lkReset">기본값 복원</button></div>
+      <p class="msg"><span class="sq"></span><span>내 바로가기 · 이 브라우저에서만 보여요</span></p>
+      <div class="bar-r"><button class="btn sm" id="lkEdit">편집</button></div>
     </div>
     <div class="links" id="lkList"></div>
     <div class="sec" style="border-top:1px solid var(--line)">
@@ -649,6 +683,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+// 모든 데이터는 이용자 각자의 브라우저(localStorage)에만 저장돼요.
 const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
@@ -1156,48 +1191,210 @@ const IE = (() => {
   return { addFiles, undo, has: () => !!work, canvas: () => work };
 })();
 
-/* ================= 2. 텍스트 추출 ================= */
+/* ================= 2. 텍스트 추출 (여러 장 · 언어 자동 감지) ================= */
 const OCR = (() => {
-  let src = null, worker = null, wLang = '', busy = false;
-  const out = $('#ocrOut'), thumbBox = $('#ocrThumb');
-  function setCanvas(c) { src = c; thumbBox.replaceChildren(c); $('#ocrState').textContent = ''; }
-  async function setFile(f) { try { setCanvas(canvasOf(await fileToImage(f))); say('이미지를 넣었어요 · 텍스트 추출을 눌러 주세요'); } catch (e) { say(e.message, true); } }
-  function prep(c) {
-    const big = Math.max(c.width, c.height), k = $('#ocrUp').checked && big < 1800 ? Math.min(3, 1800 / big) : 1;
-    const o = mk(Math.round(c.width * k), Math.round(c.height * k)), x = o.getContext('2d', { willReadFrequently: true });
+  const SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  const LANGS = { 'kor+eng': '한국어', 'eng': '영어', 'deu+eng': '독일어', 'fra+eng': '프랑스어', 'spa+eng': '스페인어', 'ita+eng': '이탈리아어', 'por+eng': '포르투갈어', 'jpn+eng': '일본어', 'chi_sim+eng': '중국어', 'rus+eng': '러시아어' };
+  const PROBE = 'kor+jpn+eng'; // 글자 종류를 먼저 훑어보는 용도
+  const STOP = Object.fromEntries(Object.entries({
+    eng: 'the and is are was of to in it that you for on with as this have not but be at they he she his her',
+    deu: 'der die das und ist nicht ich sie mit den ein eine zu auf es für von sich auch dem wie wir aber sind war hat',
+    fra: 'le la les et est pas une des que qui dans pour il elle je vous sur avec du au ce mais sont',
+    spa: 'el la los las y es que de en un una por con para no se lo su al del pero como está',
+    ita: 'il lo gli le e è che di un una per non con sono del della ma come si mi questo',
+    por: 'o os as e é que de um uma não com para do da em se mas por eu você isso'
+  }).map(([k, v]) => [k, new Set(v.split(' '))]));
+  const MARKS = { deu: /[äöüß]/gi, fra: /[éèêçœ]/gi, spa: /[ñ¿¡]/gi, ita: /[àìòù]/gi, por: /[ãõ]/gi };
+  const STEPS = { 'loading tesseract core': '인식 엔진 불러오는 중', 'initializing tesseract': '엔진 준비 중', 'loading language traineddata': '언어 데이터 내려받는 중', 'initializing api': '준비 중', 'recognizing text': '글자 읽는 중' };
+
+  let items = [], busy = false;
+  const workers = new Map(), cards = new Map();
+  const pr = { i: 0, total: 1, auto: false, phase: 'final', label: '' };
+  const top = $('#ocrTop'), listBox = $('#ocrList'), resBox = $('#ocrResList');
+  const fmtSize = b => b == null ? '' : b >= 1048576 ? (b / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  const base = n => n.replace(/\.[^.]+$/, '') || 'text';
+  function thumbURL(c) {
+    const t = mk(112, 112), x = t.getContext('2d'), k = Math.min(112 / c.width, 112 / c.height), w = c.width * k, h = c.height * k;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 112, 112); x.drawImage(c, (112 - w) / 2, (112 - h) / 2, w, h);
+    return t.toDataURL('image/png');
+  }
+  function addCanvas(c, name, size) { items.push({ id: uid(), name, size, canvas: c, thumb: thumbURL(c), status: 'wait', text: '', lang: '', ver: 0 }); }
+  async function addFiles(list) {
+    const files = [...list].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return say('이미지 파일만 넣을 수 있어요', true);
+    let n = 0;
+    for (const f of files) {
+      if (items.length >= 50) { say('한 번에 50장까지 넣을 수 있어요', true); break; }
+      try { addCanvas(canvasOf(await fileToImage(f)), f.name || '붙여넣은 이미지.png', f.size); n++; }
+      catch (e) { say(`${f.name}: ${e.message}`, true); }
+    }
+    drawList(); if (n) say(`이미지 ${n}장을 추가했어요 · 텍스트 추출을 눌러 주세요`);
+  }
+
+  /* 목록 · 결과 그리기 */
+  const statusText = it => ({ wait: '대기 중', run: '인식 중…', done: `완료 · ${LANGS[it.lang] || ''}`, error: '실패 · 다시 눌러 주세요' })[it.status];
+  function drawList() {
+    if (!items.length) listBox.replaceChildren(el('div', 'v-empty', '추가한 이미지가 여기에 보여요'));
+    else listBox.replaceChildren(...items.map(it => {
+      const row = el('div', 'ocr-item'); row.dataset.id = it.id;
+      const img = new Image(); img.src = it.thumb; img.alt = '';
+      const meta = el('div', 'ocr-meta');
+      meta.append(el('b', '', it.name), el('small', it.status, [it.size != null ? fmtSize(it.size) : `${it.canvas.width}×${it.canvas.height}`, statusText(it)].join(' · ')));
+      const x = el('button', 'icon-btn', '✕'); x.type = 'button'; x.dataset.act = 'del'; x.title = '빼기'; x.setAttribute('aria-label', it.name + ' 빼기');
+      row.append(img, meta, x); return row;
+    }));
+    $('#ocrCount').textContent = items.length + '장';
+    $('#ocrRun').disabled = busy || !items.length; $('#ocrRun').textContent = busy ? '추출 중…' : '텍스트 추출';
+    $('#ocrClearAll').disabled = !items.length;
+  }
+  function resCard(it) {
+    const c = el('article', 'res-card'), head = el('div', 'res-head'), img = new Image(); img.src = it.thumb; img.alt = '';
+    const meta = el('div', 'ocr-meta'), info = el('small'); meta.append(el('b', '', it.name), info);
+    const ta = el('textarea', 'res-text'); ta.spellcheck = false; ta.addEventListener('input', () => { it.text = ta.value; });
+    const btn = (label, fn) => { const b = el('button', 'btn sm', label); b.type = 'button'; b.onclick = fn; return b; };
+    const btns = el('div', 'row');
+    btns.append(
+      btn('복사', async () => { if (!ta.value) return say('복사할 텍스트가 없어요', true); await copyText(ta.value); say(`'${it.name}' 텍스트를 복사했어요`); }),
+      btn('다운로드', () => download(new Blob([ta.value], { type: 'text/plain;charset=utf-8' }), base(it.name) + '.txt')),
+      btn('작업대로', () => { if (!ta.value.trim()) return say('보낼 텍스트가 없어요', true); OOC.append(ta.value); })
+    );
+    head.append(img, meta, btns); c.append(head, ta);
+    c._update = () => {
+      ta.value = it.text; ta.placeholder = it.text ? '' : '글자를 찾지 못했어요';
+      info.textContent = `${LANGS[it.lang] || ''} · ${it.text.length.toLocaleString()}자`;
+      ta.rows = Math.min(14, Math.max(3, it.text.split('\n').length + Math.ceil(it.text.length / 90)));
+      c._ver = it.ver;
+    };
+    c._update(); return c;
+  }
+  function drawResults() {
+    const done = items.filter(it => it.status === 'done');
+    for (const [id, c] of cards) if (!done.some(it => it.id === id)) { c.remove(); cards.delete(id); }
+    for (const it of done) {
+      const c = cards.get(it.id);
+      if (!c) { const nc = resCard(it); cards.set(it.id, nc); resBox.append(nc); }
+      else if (c._ver !== it.ver) c._update();
+    }
+    $('#ocrRes').hidden = !done.length; $('#ocrResCount').textContent = `결과 (${done.length})`;
+  }
+
+  /* 인식 엔진 */
+  async function getWorker(lang) {
+    if (workers.has(lang)) { const w = workers.get(lang); workers.delete(lang); workers.set(lang, w); return w; }
+    while (workers.size >= 3) { const [k, w] = workers.entries().next().value; workers.delete(k); w.terminate().catch(() => {}); }
+    const w = await Tesseract.createWorker(lang, 1, { logger: progress });
+    workers.set(lang, w); return w;
+  }
+  function resetWorkers() { for (const w of workers.values()) w.terminate().catch(() => {}); workers.clear(); }
+  function prep(c, maxSide = 0) {
+    const big = Math.max(c.width, c.height);
+    let k = $('#ocrUp').checked && big < 1800 ? Math.min(3, 1800 / big) : 1;
+    if (maxSide && big * k > maxSide) k = maxSide / big;
+    const o = mk(Math.max(1, Math.round(c.width * k)), Math.max(1, Math.round(c.height * k))), x = o.getContext('2d', { willReadFrequently: true });
     x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height);
     if ($('#ocrGray').checked) { const im = x.getImageData(0, 0, o.width, o.height), d = im.data; for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114; x.putImageData(im, 0, 0); }
     return o;
   }
-  const STEPS = { 'loading tesseract core': '인식 엔진 불러오는 중', 'initializing tesseract': '엔진 준비 중', 'loading language traineddata': '언어 데이터 내려받는 중', 'initializing api': '준비 중', 'recognizing text': '글자 인식 중' };
-  function progress(m) { const t = STEPS[m.status]; if (!t) return; const p = typeof m.progress === 'number' ? m.progress : 0; $('#ocrState').textContent = `${t} ${Math.round(p * 100)}%`; $('#ocrProg i').style.width = p * 100 + '%'; }
-  async function run() {
-    if (busy) return; if (!src) return say('먼저 이미지를 넣어 주세요', true);
-    busy = true; $('#ocrRun').disabled = true; $('#ocrProg').hidden = false; $('#ocrState').textContent = '준비 중…';
-    try {
-      if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
-      const lang = $('#ocrLang').value;
-      if (!worker || wLang !== lang) { if (worker) await worker.terminate().catch(() => {}); worker = null; worker = await Tesseract.createWorker(lang, 1, { logger: progress }); wLang = lang; }
-      const { data } = await worker.recognize(prep(src));
-      let text = (data.text || '').replace(/[ \t]+\n/g, '\n');
-      if ($('#ocrJoin').checked) text = text.replace(/([^\n])\n(?!\n)/g, '$1 ');
-      text = text.replace(/\n{3,}/g, '\n\n').trim();
-      out.value = text;
-      $('#ocrState').textContent = text ? `${text.length.toLocaleString()}자 추출 완료` : '글자를 찾지 못했어요';
-      say(text ? '텍스트를 추출했어요' : '글자를 찾지 못했어요 · 언어나 흑백 옵션을 바꿔 보세요', !text);
-    } catch (e) { console.error(e); worker = null; wLang = ''; $('#ocrState').textContent = ''; say('텍스트 추출에 실패했어요 · 인터넷 연결을 확인해 주세요', true); }
-    finally { busy = false; $('#ocrRun').disabled = false; $('#ocrProg').hidden = true; }
+  // 훑어본 글자로 언어 고르기: 한글 → 일본어/중국어 → 라틴 문자(자주 쓰는 단어로 영어·독일어 등 구분)
+  function detectLang(text) {
+    const cnt = re => (text.match(re) || []).length;
+    const hangul = cnt(/[\uAC00-\uD7A3\u3131-\u318E]/g), kana = cnt(/[\u3040-\u30FF]/g), han = cnt(/[\u4E00-\u9FFF]/g), latin = cnt(/[A-Za-z\u00C0-\u00FF]/g);
+    const total = hangul + kana + han + latin;
+    if (total < 3) return null;
+    if (hangul >= total * 0.15) return 'kor+eng';
+    if (kana + han >= total * 0.3) return kana >= (kana + han) * 0.1 ? 'jpn+eng' : 'chi_sim+eng';
+    const words = text.toLowerCase().match(/[a-z\u00C0-\u00FF]+/g) || [];
+    const score = {};
+    for (const [lang, set] of Object.entries(STOP)) score[lang] = words.filter(w => set.has(w)).length + (MARKS[lang] ? cnt(MARKS[lang]) * 2 : 0);
+    let best = 'eng';
+    for (const lang of Object.keys(score)) if (score[lang] > score[best]) best = lang;
+    if (best === 'eng' || score[best] < 2 || score[best] < score.eng * 1.2) return 'eng';
+    return best + '+eng';
   }
-  $('#ocrFile').onchange = e => { if (e.target.files[0]) setFile(e.target.files[0]); e.target.value = ''; };
-  thumbBox.addEventListener('dragover', e => { e.preventDefault(); thumbBox.classList.add('drag'); });
-  thumbBox.addEventListener('dragleave', () => thumbBox.classList.remove('drag'));
-  thumbBox.addEventListener('drop', e => { e.preventDefault(); thumbBox.classList.remove('drag'); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) setFile(f); });
-  $('#ocrFromEditor').onclick = () => { if (!IE.has()) return say('이미지 편집 탭에 열린 이미지가 없어요', true); setCanvas(clone(IE.canvas())); say('편집 중인 이미지를 가져왔어요'); };
+  function progress(m) {
+    const t = STEPS[m.status]; if (!t) return;
+    const p = typeof m.progress === 'number' ? m.progress : 0, recog = m.status === 'recognizing text';
+    const local = !pr.auto ? (recog ? p : 0) : pr.phase === 'probe' ? (recog ? p * 0.4 : 0) : 0.4 + (recog ? p * 0.6 : 0);
+    $('#ocrProg i').style.width = Math.min(100, (pr.i + local) / pr.total * 100) + '%';
+    $('#ocrState').textContent = `${pr.label} · ${t}` + (recog || m.status === 'loading language traineddata' ? ` ${Math.round(p * 100)}%` : '');
+  }
+  function clean(text) {
+    let t = String(text || '').replace(/[ \t]+\n/g, '\n');
+    if ($('#ocrJoin').checked) t = t.replace(/([^\n])\n(?!\n)/g, '$1 ');
+    return t.replace(/\n{3,}/g, '\n\n').trim();
+  }
+  async function process(it, n) {
+    let lang = $('#ocrLang').value;
+    pr.auto = lang === 'auto'; pr.i = n;
+    if (pr.auto) {
+      pr.phase = 'probe'; pr.label = `${n + 1}/${pr.total} · 언어 확인 중`;
+      const probe = await getWorker(PROBE);
+      const { data } = await probe.recognize(prep(it.canvas, 1400));
+      lang = detectLang(data.text || '') || 'kor+eng';
+    }
+    if (!items.includes(it)) return false;
+    pr.phase = 'final'; pr.label = `${n + 1}/${pr.total} · ${LANGS[lang]}로 읽는 중`;
+    const w = await getWorker(lang);
+    const { data } = await w.recognize(prep(it.canvas));
+    if (!items.includes(it)) return false;
+    it.text = clean(data.text); it.lang = lang; it.status = 'done'; it.ver++;
+    return true;
+  }
+  async function run() {
+    if (busy) return;
+    if (!items.length) return say('먼저 이미지를 넣어 주세요', true);
+    let queue = items.filter(it => it.status !== 'done');
+    if (!queue.length) { if (!confirm('모든 이미지를 다시 추출할까요? 결과 칸에서 고친 내용은 사라져요.')) return; queue = [...items]; }
+    busy = true; queue.forEach(it => { it.status = 'wait'; }); drawList(); drawResults();
+    $('#ocrProg').hidden = false; $('#ocrProg i').style.width = '0%'; $('#ocrState').textContent = '준비 중…';
+    pr.total = queue.length; let ok = 0, fail = 0;
+    try { if (!window.Tesseract) await loadScript(SRC); }
+    catch { busy = false; $('#ocrProg').hidden = true; $('#ocrState').textContent = ''; drawList(); return say('인식 엔진을 불러오지 못했어요 · 인터넷 연결을 확인해 주세요', true); }
+    for (let n = 0; n < queue.length; n++) {
+      const it = queue[n]; if (!items.includes(it)) continue;
+      it.status = 'run'; drawList();
+      try { if (await process(it, n)) ok++; }
+      catch (e) { console.error(e); it.status = 'error'; fail++; resetWorkers(); }
+      drawList(); drawResults();
+    }
+    busy = false; $('#ocrProg').hidden = true; $('#ocrState').textContent = ''; drawList();
+    say(fail ? `${ok}장 완료 · ${fail}장 실패 · 인터넷 연결을 확인하고 다시 눌러 주세요` : `${ok}장에서 텍스트를 추출했어요`, fail > 0);
+  }
+
+  /* 버튼 · 드래그 앤 드롭 */
+  function clearAll() {
+    if (!items.length && !cards.size) return;
+    if (items.some(it => it.status === 'done') && !confirm('추가한 이미지와 추출 결과를 모두 지울까요?')) return;
+    items = []; drawList(); drawResults();
+  }
+  $('#ocrFile').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+  top.addEventListener('dragover', e => { e.preventDefault(); top.classList.add('drag'); });
+  top.addEventListener('dragleave', e => { if (!top.contains(e.relatedTarget)) top.classList.remove('drag'); });
+  top.addEventListener('drop', e => { e.preventDefault(); top.classList.remove('drag'); addFiles(e.dataTransfer.files); });
+  listBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-act=del]'); if (!b) return;
+    const id = b.closest('.ocr-item').dataset.id; items = items.filter(it => it.id !== id); drawList(); drawResults();
+  });
+  $('#ocrFromEditor').onclick = () => {
+    if (!IE.has()) return say('이미지 편집 탭에 열린 이미지가 없어요', true);
+    if (items.length >= 50) return say('한 번에 50장까지 넣을 수 있어요', true);
+    addCanvas(clone(IE.canvas()), '편집 중인 이미지.png', null); drawList(); say('편집 중인 이미지를 가져왔어요');
+  };
   $('#ocrRun').onclick = run;
-  $('#ocrCopy').onclick = async () => { if (!out.value) return say('복사할 텍스트가 없어요', true); await copyText(out.value); say('추출한 텍스트를 복사했어요'); };
-  $('#ocrSend').onclick = () => { if (!out.value.trim()) return say('보낼 텍스트가 없어요', true); OOC.append(out.value); };
-  $('#ocrClear').onclick = () => { out.value = ''; };
-  return { setFile };
+  $('#ocrClearAll').onclick = clearAll;
+  $('#ocrRestart').onclick = clearAll;
+  $('#ocrCopyAll').onclick = async () => {
+    const text = items.filter(it => it.status === 'done' && it.text).map(it => it.text).join('\n\n');
+    if (!text) return say('복사할 텍스트가 없어요', true);
+    await copyText(text); say('추출한 텍스트를 모두 복사했어요');
+  };
+  $('#ocrDlAll').onclick = () => {
+    const done = items.filter(it => it.status === 'done'); if (!done.length) return;
+    download(new Blob([done.map(it => `===== ${it.name} =====\n${it.text}`).join('\n\n')], { type: 'text/plain;charset=utf-8' }), `텍스트추출-${stamp()}.txt`);
+    say('텍스트 파일을 내려받았어요');
+  };
+  drawList();
+  return { addFiles };
 })();
 
 /* ================= 3. OOC 작업대 · 찾기 및 바꾸기 ================= */
@@ -1563,18 +1760,25 @@ const Score = (() => {
   return { wake };
 })();
 
-/* ================= 6. 바로가기 ================= */
+/* ================= 6. 바로가기 (이용자마다 따로) ================= */
 const Links = (() => {
-  const DEFAULTS = [
+  // 이전 버전에서 보이던 목록. 이미 이 사이트를 써 온 브라우저(보관소에 글이 있는 브라우저)에만 한 번 옮겨요.
+  // 처음 들어온 사람은 빈 목록에서 시작해 각자 추가해요.
+  const PREV = [
     { name: '포스타입', url: 'https://www.postype.com/' },
     { name: 'Gemini', url: 'https://gemini.google.com/app' },
     { name: '클로드', url: 'https://share.google/rHY1ts7aTeTR8Fv95' },
     { name: 'mp3 변환', url: 'https://notube.net/kr/youtube-app-474' },
     { name: '트위터 영상/움짤 저장', url: 'https://twittervideodownloader.com/en/' }
   ];
-  let list = store.get('qt-links', null); if (!Array.isArray(list)) list = DEFAULTS.map(x => ({ ...x }));
-  let editing = false, editIdx = -1;
+  let list = store.get('qt-links', null);
   const save = () => store.set('qt-links', list);
+  if (!Array.isArray(list)) {
+    const vault = store.get('ooc-vault', []);
+    list = Array.isArray(vault) && vault.length ? PREV.map(x => ({ ...x })) : [];
+    save();
+  }
+  let editing = false, editIdx = -1;
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
   const hint = (t, c = '') => { $('#lkHint').textContent = t; $('#lkHint').className = 'hint' + (c ? ' ' + c : ''); };
   function tile(l, i) {
@@ -1589,8 +1793,8 @@ const Links = (() => {
   }
   function render() {
     const box = $('#lkList'); box.classList.toggle('editing', editing);
-    box.replaceChildren(...list.map(tile)); if (!list.length) box.append(el('div', 'v-empty', '바로가기가 없어요. 아래에서 추가해 보세요.'));
-    $('#lkEdit').textContent = editing ? '편집 끝내기' : '편집'; $('#lkEdit').classList.toggle('dark', editing);
+    box.replaceChildren(...list.map(tile)); if (!list.length) box.append(el('div', 'v-empty', '아직 바로가기가 없어요. 아래에서 자주 가는 사이트를 추가해 보세요.'));
+    $('#lkEdit').textContent = editing ? '편집 끝내기' : '편집'; $('#lkEdit').classList.toggle('dark', editing); $('#lkEdit').disabled = !list.length && !editing;
   }
   function cancel() { editIdx = -1; $('#lkName').value = ''; $('#lkUrl').value = ''; $('#lkAdd').textContent = '추가'; $('#lkCancel').hidden = true; $('#lkFormTitle').textContent = '바로가기 추가'; }
   function submit() {
@@ -1614,7 +1818,6 @@ const Links = (() => {
   $('#lkAdd').onclick = submit; $('#lkCancel').onclick = cancel;
   [$('#lkName'), $('#lkUrl')].forEach(x => x.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) submit(); }));
   $('#lkEdit').onclick = () => { editing = !editing; render(); };
-  $('#lkReset').onclick = () => { if (!confirm('바로가기를 기본값으로 되돌릴까요? 직접 추가한 항목은 지워져요.')) return; list = DEFAULTS.map(x => ({ ...x })); save(); cancel(); render(); };
   render();
   return {
     all: () => list.map(x => ({ ...x })),
@@ -1666,7 +1869,7 @@ document.addEventListener('paste', e => {
   if ($('#app').hidden) return;
   const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/')); if (!files.length) return;
   if (current === 'image') { e.preventDefault(); IE.addFiles(files); }
-  else if (current === 'ocr') { e.preventDefault(); OCR.setFile(files[0]); }
+  else if (current === 'ocr') { e.preventDefault(); OCR.addFiles(files); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#modal').hidden) return Modal.close();
