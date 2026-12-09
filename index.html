@@ -309,7 +309,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
     <div class="split">
       <aside class="side">
         <div class="sec">
-          <label class="btn dark block" for="ieFile"><i data-ic="plus"></i>이미지 열기 (여러 장 가능)</label>
+          <label class="btn dark block" for="ieFile"><i data-ic="plus"></i>이미지 등록</label>
           <input id="ieFile" type="file" accept="image/*" multiple hidden>
         </div>
         <div class="sec">
@@ -410,8 +410,8 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
         <!-- 저장 -->
         <div class="sec">
           <div class="h">저장</div>
-          <div class="lbl-row">파일 이름 <small>비워두면 저장 시점 날짜시간</small></div>
-          <div class="row"><input class="input" id="ieName" placeholder="날짜시간 (YYMMDDhhmmss)"><span class="muted">.png</span></div>
+          <div class="lbl-row">파일 이름</div>
+          <div class="row"><input class="input" id="ieName"><span class="muted">.png</span></div>
           <div class="row mt"><button class="btn dark" style="flex:1" id="ieSave">PNG 저장</button><button class="btn" style="flex:1" id="ieCopy">PNG 복사</button></div>
         </div>
       </aside>
@@ -430,7 +430,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <div class="dz" id="ieEmpty">
             <div class="dz-ic"><i data-ic="image"></i></div>
             <h3>편집할 이미지를 넣어주세요</h3>
-            <p>이 화면에 드래그 앤 드롭하거나, Ctrl+V로<br>클립보드 이미지를 바로 붙여넣을 수 있어요.</p>
+            
             <label class="btn dark" for="ieFile"><i data-ic="upload"></i>이미지 파일 선택하기</label>
           </div>
           <div class="canvas-wrap" id="ieWrap" hidden>
@@ -608,10 +608,10 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
     </div>
     <div class="sec">
       <div class="h">모델 추가</div>
-      <div class="row"><input class="input" id="scInput" list="scList" maxlength="100" autocomplete="off" spellcheck="false" placeholder="IGX 사이트에 표시된 모델명 · 예: Claude Fable 5.1"><button class="btn dark" id="scAdd">추가</button></div>
+      <div class="row"><input class="input" id="scInput" list="scList" maxlength="100" autocomplete="off" spellcheck="false" placeholder=""><button class="btn dark" id="scAdd">추가</button></div>
       <datalist id="scList"></datalist>
       <p class="hint" id="scPreview"></p>
-      <p class="hint">대소문자·띄어쓰기·하이픈·점 차이는 무시해요. 아직 사이트에 없는 모델도 추가해 두면 등록될 때 자동으로 연결돼요.</p>
+      
     </div>
     <div class="sec">
       <div class="h">
