@@ -266,6 +266,9 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .sh-body h1{margin:0 0 8px;font-size:22px;letter-spacing:-.4px}
 .sh-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:16px;color:var(--muted);font-size:12px}
 .sh-text{max-height:60vh;padding:18px;overflow:auto;border:1px solid var(--line2);font-size:14.5px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
+.sh-fmt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sh-fmt .lbl{margin:0}
+#shFmtHint{margin-bottom:14px}
 .sh-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0 24px}
 .sh-note{padding:0 24px 24px}
 
@@ -663,10 +666,12 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
     <div class="sh-body">
       <h1 id="shTitle"></h1>
       <div class="sh-meta" id="shMeta"></div>
+      <div class="sh-fmt"><span class="lbl">복사 형식</span><div class="chips" id="shFmt"></div></div>
+      <p class="hint" id="shFmtHint"></p>
       <div class="veil big" id="shVeil" hidden><b>19</b>성인 내용이 포함된 글이에요<button class="btn sm" id="shShow">내용 보기</button></div>
       <div class="sh-text" id="shText"></div>
     </div>
-    <div class="sh-foot"><button class="btn dark lg" id="shCopy2">내용 복사하기</button><button class="btn lg" id="shKeep">내 보관소에 담기</button></div>
+    <div class="sh-foot"><button class="btn dark lg" id="shCopy2">내용 복사하기</button><button class="btn lg" id="shCopyRaw" hidden>원문 복사</button><button class="btn lg" id="shKeep">내 보관소에 담기</button></div>
     <p class="hint center sh-note">이 링크로는 이 글만 볼 수 있어요. 글 내용은 링크 안에 담겨 있고, 서버에 저장되지 않아요.</p>
   </div>
   <div id="shErr" class="sh-body" hidden>
@@ -1864,7 +1869,23 @@ const Links = (() => {
 
 /* ================= 공유받은 화면 ================= */
 const Shared = (() => {
-  let data = null;
+  let data = null, fmt = store.get('sh-fmt', 'none');
+  const fmtName = () => PRESETS.find(p => p[0] === fmt)?.[1] || '';
+  const fb = $('#shFmt');
+  PRESETS.forEach(([v, l]) => { const b = el('button', 'chip', l); b.type = 'button'; b.dataset.v = v; fb.append(b); });
+  function paint() {
+    if (!PRESETS.some(p => p[0] === fmt)) fmt = 'none';
+    $$('#shFmt .chip').forEach(b => b.classList.toggle('on', b.dataset.v === fmt));
+    $('#shFmtHint').textContent = fmt === 'none'
+      ? '형식을 고르면 아래 본문과 복사가 그 형식으로 바뀌어요. \"내 보관소에 담기\"는 항상 원문 그대로 담겨요.'
+      : `지금 \"${fmtName()}\" 형식으로 보이고 복사돼요. \"내 보관소에 담기\"는 원문 그대로 담겨요.`;
+    $('#shCopyRaw').hidden = fmt === 'none';
+    if (data) $('#shText').innerHTML = hl(fmt === 'none' ? data.text : convertCount(data.text, fmt)[0]);
+  }
+  fb.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    fmt = b.dataset.v; store.set('sh-fmt', fmt); paint(); toast(`복사 형식: ${fmtName()}`);
+  });
   async function open(code) {
     $('#shOk').hidden = false; $('#shErr').hidden = true;
     try {
@@ -1873,12 +1894,17 @@ const Shared = (() => {
       document.title = data.title + ' · 공유받은 OOC';
       $('#shTitle').textContent = data.title;
       $('#shMeta').innerHTML = `${data.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${data.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span>${data.text.length.toLocaleString()}자</span>`;
-      $('#shText').innerHTML = hl(data.text); $('#shVeil').hidden = !data.nsfw; $('#shText').hidden = data.nsfw;
+      $('#shVeil').hidden = !data.nsfw; $('#shText').hidden = data.nsfw; paint();
       $('#shKeep').disabled = false; $('#shKeep').textContent = '내 보관소에 담기';
     } catch { data = null; $('#shOk').hidden = true; $('#shErr').hidden = false; }
   }
-  async function copy(btn) { if (!data) return; const ok = await copyText(data.text); const t = btn.innerHTML; btn.textContent = ok ? '복사했어요 ✓' : '복사 실패'; setTimeout(() => { btn.innerHTML = t; }, 1600); }
-  $('#shCopy').onclick = e => copy(e.currentTarget); $('#shCopy2').onclick = e => copy(e.currentTarget);
+  async function copy(btn, raw) {
+    if (!data) return;
+    const plain = raw || fmt === 'none', [out, n] = plain ? [data.text, 0] : convertCount(data.text, fmt);
+    const ok = await copyText(out); const t = btn.innerHTML; btn.textContent = ok ? '복사했어요 ✓' : '복사 실패'; setTimeout(() => { btn.innerHTML = t; }, 1600);
+    if (ok && !plain) toast(n ? `${fmtName()} 형식으로 복사했어요 (${n}곳 바뀜)` : '바꿀 표기가 없어서 원문 그대로 복사했어요');
+  }
+  $('#shCopy').onclick = e => copy(e.currentTarget); $('#shCopy2').onclick = e => copy(e.currentTarget); $('#shCopyRaw').onclick = e => copy(e.currentTarget, true);
   $('#shShow').onclick = () => { $('#shVeil').hidden = true; $('#shText').hidden = false; };
   $('#shKeep').onclick = () => { if (!data) return; Vault.upsert(data); $('#shKeep').textContent = '담았어요 ✓'; $('#shKeep').disabled = true; };
   return { open };
