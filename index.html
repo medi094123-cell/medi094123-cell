@@ -1528,8 +1528,14 @@ const OOC = (() => {
 
   $('#oocIns').addEventListener('click', e => { const b = e.target.closest('[data-ins]'); if (b) replaceRange(ta, ta.selectionStart, ta.selectionEnd, b.dataset.ins); });
   function syncConversionButtons() {
-    const last = conversionStack[conversionStack.length - 1];
-    $$('#oocConv [data-cv]').forEach(x => x.classList.toggle('on', !!last && x.dataset.cv === last.op));
+    // 맞바꾸기는 현재 표기 형식을 바꾸지 않는 동작이므로,
+    // 스택에서 가장 최근의 '형식 변환'을 찾아 해당 버튼의 활성 상태를 유지합니다.
+    const lastFormat = [...conversionStack].reverse().find(x =>
+      x.op !== 'swap' && x.op !== 'swap-np' && x.op !== 'swap-cu'
+    );
+    $$('#oocConv [data-cv]').forEach(x =>
+      x.classList.toggle('on', !!lastFormat && x.dataset.cv === lastFormat.op)
+    );
   }
   $('#oocConv').addEventListener('click', e => {
     const b = e.target.closest('[data-cv]'); if (!b) return;
