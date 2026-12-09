@@ -950,7 +950,7 @@ const CP = (() => {
 const IE = (() => {
   const view = $('#ieCanvas'), vctx = view.getContext('2d'), stage = $('#ieStage');
   const selBox = $('#ieSel'), shade = $('#ieShade'), hole = $('#ieHole');
-  let work = null, original = null, history = [], sel = null, ratio = 0, drag = null, picking = false;
+  let work = null, original = null, history = [], sel = null, ratio = 0, drag = null, picking = false, preview = null;
   let mergeItems = [];
 
   const tools = seg('ieTools', v => setTool(v));
@@ -969,23 +969,24 @@ const IE = (() => {
     tools.set(t); $$('#p-image .tool').forEach(x => { x.hidden = x.dataset.tool !== t; });
     picking = false;
     if (t === 'crop' && work && !sel) { sel = maxRect(); clampSel(); syncCrop(); }
-    drawSel(); cursor();
+    updatePreview();
   }
   function cursor() { view.style.cursor = picking ? 'crosshair' : tool() === 'crop' ? 'crosshair' : (tool() === 'bg' && bgMode.value === 'click') ? 'cell' : 'default'; }
 
   function render() {
-    const has = !!work;
-    $('#ieEmpty').hidden = has; $('#ieWrap').hidden = !has;
-    if (has) { view.width = work.width; view.height = work.height; vctx.drawImage(work, 0, 0); $('#ieSize').textContent = `${work.width} × ${work.height} px`; $('#rsW').value = work.width; $('#rsH').value = work.height; }
+    const has = !!work, shown = preview || work;
+    $('#ieEmpty').hidden = !!shown; $('#ieWrap').hidden = !shown;
+    if (shown) { view.width = shown.width; view.height = shown.height; vctx.drawImage(shown, 0, 0); $('#ieSize').textContent = `${shown.width} × ${shown.height} px`; }
     else $('#ieSize').textContent = '';
+    if (has) { $('#rsW').value = work.width; $('#rsH').value = work.height; }
     $('#rsOrig').textContent = original ? `원본 ${original.width}×${original.height}` : '';
     $('#ieUndo').disabled = !history.length; $('#ieReset').disabled = !original || !history.length; $('#ieClear').disabled = !has;
     ['ieSave', 'ieCopy', 'rsApply', 'crApply', 'crAll', 'bgRun', 'bgFill', 'mgAddWork'].forEach(id => { $('#' + id).disabled = !has; });
     if (has) { if (!sel && tool() === 'crop') sel = maxRect(); if (sel) clampSel(); } else sel = null;
     syncCrop(); drawSel(); cursor();
   }
-  function setWork(c, record = true) { if (record && work) { history.push(work); if (history.length > 20) history.shift(); } work = c; render(); }
-  function open(c) { original = clone(c); history = []; work = c; sel = null; render(); }
+  function setWork(c, record = true) { if (record && work) { history.push(work); if (history.length > 20) history.shift(); } work = c; preview = null; render(); }
+  function open(c) { original = clone(c); history = []; work = c; sel = null; preview = null; render(); }
 
   async function addFiles(list) {
     const files = [...list].filter(f => f.type.startsWith('image/'));
@@ -1003,9 +1004,9 @@ const IE = (() => {
   stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drag'); addFiles(e.dataTransfer.files); });
 
   $('#ieUndo').onclick = undo;
-  function undo() { if (!history.length) return; work = history.pop(); sel = null; render(); say('한 단계 되돌렸어요'); }
+  function undo() { if (!history.length) return; work = history.pop(); sel = null; preview = null; render(); say('한 단계 되돌렸어요'); }
   $('#ieReset').onclick = () => { if (original) { sel = null; setWork(clone(original)); say('원본으로 되돌렸어요'); } };
-  $('#ieClear').onclick = () => { if (!work || !confirm('편집 중인 이미지를 비울까요?')) return; work = null; original = null; history = []; render(); };
+  $('#ieClear').onclick = () => { if (!work || !confirm('편집 중인 이미지를 비울까요?')) return; work = null; original = null; history = []; preview = null; render(); };
 
   /* 크기 */
   const rsW = $('#rsW'), rsH = $('#rsH');
@@ -1176,10 +1177,10 @@ const IE = (() => {
   /* 이어 붙이기 */
   function thumb(c) { const t = mk(40, 40), x = t.getContext('2d'), k = Math.min(40 / c.width, 40 / c.height), w = c.width * k, h = c.height * k; x.drawImage(c, (40 - w) / 2, (40 - h) / 2, w, h); return t; }
   const mg = {
-    dir: seg('mgDir', v => { const labels = v === 'h' ? ['상단', '중앙', '하단'] : ['왼쪽', '가운데', '오른쪽']; $$('#mgAlign button').forEach((b, i) => { b.textContent = labels[i]; }); }),
-    mode: seg('mgMode', v => { $('#mgFitBox').hidden = v !== 'fit'; $('#mgAlignBox').hidden = v !== 'orig'; }),
-    fit: seg('mgFit'), align: seg('mgAlign'),
-    bg: seg('mgBg', v => { $('#mgColor').hidden = v !== 'custom'; })
+    dir: seg('mgDir', v => { const labels = v === 'h' ? ['상단', '중앙', '하단'] : ['왼쪽', '가운데', '오른쪽']; $$('#mgAlign button').forEach((b, i) => { b.textContent = labels[i]; }); updatePreview(); }),
+    mode: seg('mgMode', v => { $('#mgFitBox').hidden = v !== 'fit'; $('#mgAlignBox').hidden = v !== 'orig'; updatePreview(); }),
+    fit: seg('mgFit', () => updatePreview()), align: seg('mgAlign', () => updatePreview()),
+    bg: seg('mgBg', v => { $('#mgColor').hidden = v !== 'custom'; updatePreview(); })
   };
   function drawMerge() {
     const ul = $('#mgList');
@@ -1190,7 +1191,7 @@ const IE = (() => {
       return li;
     }));
     if (!mergeItems.length) ul.append(el('li', 'mg-empty', '두 장 이상 넣으면 합칠 수 있어요'));
-    $('#mgCount').textContent = mergeItems.length + '장'; $('#mgRun').disabled = mergeItems.length < 2;
+    $('#mgCount').textContent = mergeItems.length + '장'; $('#mgRun').disabled = mergeItems.length < 2; updatePreview();
   }
   $('#mgList').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return; const i = +b.closest('li').dataset.i, a = b.dataset.act;
@@ -1203,8 +1204,7 @@ const IE = (() => {
   $('#mgAddWork').onclick = () => { if (!work) return; const c = clone(work); mergeItems.push({ c, t: thumb(c) }); drawMerge(); say('편집 중인 이미지를 목록에 넣었어요'); };
   $('#mgReverse').onclick = () => { mergeItems.reverse(); drawMerge(); };
   $('#mgClear').onclick = () => { mergeItems = []; drawMerge(); };
-  $('#mgRun').onclick = () => {
-    if (mergeItems.length < 2) return say('두 장 이상 넣어 주세요', true);
+  function buildMerge() {
     const horiz = mg.dir.value === 'h', fit = mg.mode.value === 'fit', gap = Math.max(0, Math.round(+$('#mgGap').value || 0));
     let sizes = mergeItems.map(it => ({ w: it.c.width, h: it.c.height }));
     if (fit) {
@@ -1213,7 +1213,7 @@ const IE = (() => {
     }
     const n = sizes.length, sum = k => sizes.reduce((a, s) => a + s[k], 0) + gap * (n - 1), max = k => Math.max(...sizes.map(s => s[k]));
     const W = horiz ? sum('w') : max('w'), H = horiz ? max('h') : sum('h');
-    if (W > 16384 || H > 16384) return say(`결과가 너무 커요 (${W}×${H}) · 16384px 이하가 되도록 '작은 쪽에 맞춤'을 써 보세요`, true);
+    if (W > 16384 || H > 16384) return { error: `결과가 너무 커요 (${W}×${H}) · 16384px 이하가 되도록 '작은 쪽에 맞춤'을 써 보세요` };
     const out = mk(W, H), x = out.getContext('2d'), bg = mg.bg.value;
     if (bg !== 'none') { x.fillStyle = bg === 'white' ? '#fff' : bg === 'black' ? '#000' : $('#mgColor').value; x.fillRect(0, 0, W, H); }
     let off = 0;
@@ -1223,9 +1223,25 @@ const IE = (() => {
       const pos = fit ? 0 : al === 'start' ? 0 : al === 'end' ? cross : Math.round(cross / 2);
       if (horiz) { x.drawImage(img, off, pos); off += s.w + gap; } else { x.drawImage(img, pos, off); off += s.h + gap; }
     });
+    return { out, n, W, H };
+  }
+  // 이미지를 넣거나 설정을 바꿀 때마다 오른쪽 미리보기에 합친 모습을 바로 보여줘요
+  function updatePreview() {
+    let p = null;
+    if (tool() === 'merge' && mergeItems.length) {
+      if (mergeItems.length === 1) p = mergeItems[0].c;
+      else { const r = buildMerge(); if (r.error) say(r.error, true); else p = r.out; }
+    }
+    preview = p; render();
+  }
+  $('#mgGap').addEventListener('input', updatePreview);
+  $('#mgColor').addEventListener('input', updatePreview);
+  $('#mgRun').onclick = () => {
+    if (mergeItems.length < 2) return say('두 장 이상 넣어 주세요', true);
+    const r = buildMerge(); if (r.error) return say(r.error, true);
     sel = null;
-    if (work) setWork(out); else open(out);
-    say(`${n}장을 ${W} × ${H}px로 합쳤어요`);
+    if (work) setWork(r.out); else open(r.out);
+    say(`${r.n}장을 ${r.W} × ${r.H}px로 합쳤어요`);
   };
 
   /* 저장 */
