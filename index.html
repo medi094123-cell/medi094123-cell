@@ -25,7 +25,6 @@ body{margin:0;background:var(--bg)}
 .sq{width:7px;height:7px;background:var(--ink);flex-shrink:0}
 .msg.err{color:var(--warn)}.msg.err .sq{background:var(--warn)}
 .bar-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.logo{font-size:13px;font-weight:800;letter-spacing:-.2px}
 
 /* 버튼 */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border:1px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);font:inherit;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;cursor:pointer}
@@ -124,20 +123,26 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 
 /* 이미지 미리보기 */
 .stage-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
-.stage{position:relative;display:grid;flex:1;place-items:center;min-height:560px;padding:24px;overflow:auto}
+.stage{position:relative;display:grid;flex:1;place-items:center;min-height:560px;padding:28px;overflow:auto}
 .stage.chk{background:repeating-conic-gradient(#e9e9e9 0 25%,#fff 0 50%) 0 0/18px 18px}
 .stage.light{background:#fff}.stage.dark{background:#2b2b2b}
 .stage.drag{outline:2px dashed var(--ink);outline-offset:-12px}
 .canvas-wrap{position:relative;max-width:100%;line-height:0;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .canvas-wrap canvas{display:block;max-width:100%;max-height:72vh;touch-action:none}
-.sel{position:absolute;border:1.5px dashed #fff;outline:1px solid var(--ink);box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
-.dz{width:min(440px,100%);padding:32px 28px 20px;border:1px solid var(--ink);background:#fff;text-align:center}
+.shade{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.shade i{position:absolute;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+.sel{position:absolute;border:1px solid #fff;outline:1px solid rgba(0,0,0,.6);pointer-events:none}
+.sel .cross{position:absolute;left:50%;top:50%;color:#fff;font-size:15px;line-height:1;text-shadow:0 0 2px #000;transform:translate(-50%,-50%)}
+.sel .hd{position:absolute;width:11px;height:11px;border:1px solid var(--ink);background:#fff;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none}
+.sel .hd::before{content:"";position:absolute;inset:-9px}
+.hd[data-h=nw]{left:0;top:0;cursor:nwse-resize}.hd[data-h=n]{left:50%;top:0;cursor:ns-resize}.hd[data-h=ne]{left:100%;top:0;cursor:nesw-resize}
+.hd[data-h=e]{left:100%;top:50%;cursor:ew-resize}.hd[data-h=se]{left:100%;top:100%;cursor:nwse-resize}.hd[data-h=s]{left:50%;top:100%;cursor:ns-resize}
+.hd[data-h=sw]{left:0;top:100%;cursor:nesw-resize}.hd[data-h=w]{left:0;top:50%;cursor:ew-resize}
+.dz{width:min(440px,100%);padding:32px 28px;border:1px solid var(--ink);background:#fff;text-align:center}
 .dz-ic{display:grid;place-items:center;width:52px;height:52px;margin:0 auto 14px;background:var(--soft)}
 .dz-ic svg{width:24px;height:24px}
 .dz h3{margin:0 0 6px;font-size:16px}
 .dz p{margin:0 0 18px;font-size:13px;line-height:1.6;color:var(--muted)}
-.dz-stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
-.dz-stats b{display:block;font-size:12.5px}.dz-stats small{font-size:11.5px;color:var(--muted)}
 .mg-list{max-height:210px;margin:10px 0 0;padding:0;overflow:auto;border:1px solid var(--line2);list-style:none}
 .mg-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line)}
 .mg-item:last-child{border-bottom:0}
@@ -178,10 +183,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .card{display:flex;flex-direction:column;height:192px;min-width:0;padding:12px 14px;border:1px solid var(--line2);background:#fff;cursor:pointer;transition:border-color .15s}
 .card:hover{border-color:var(--ink)}
 .card-top{display:flex;align-items:center;gap:2px;margin-bottom:6px}
-.dots{display:flex;gap:4px;margin-right:auto}
-.dots i{width:7px;height:7px;border-radius:50%;background:#ff5f57}
-.dots i:nth-child(2){background:#febc2e}.dots i:nth-child(3){background:#28c840}
-.count{margin-right:4px;font-size:11.5px;color:var(--muted)}
+.count{margin-right:auto;font-size:11.5px;color:var(--muted)}
 .card-title{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:14px;font-weight:800}
 .card-title span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .nsfw{flex-shrink:0;padding:2px 6px;background:var(--pink);color:#fff;font-size:10.5px;font-weight:800}
@@ -268,7 +270,6 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 <div id="app" class="app">
   <header class="bar">
     <p class="msg" id="msg"><span class="sq"></span><span id="msgText"></span></p>
-    <div class="bar-r"><span class="logo">RP 작업실</span></div>
   </header>
 
   <nav class="tabs" role="tablist">
@@ -287,7 +288,6 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
         <div class="sec">
           <label class="btn dark block" for="ieFile"><i data-ic="plus"></i>이미지 열기 (여러 장 가능)</label>
           <input id="ieFile" type="file" accept="image/*" multiple hidden>
-          <p class="hint">드래그 앤 드롭 · Ctrl+V 붙여넣기 지원. 여러 장을 넣으면 이어 붙이기 목록으로 들어가요.</p>
         </div>
         <div class="sec">
           <div class="seg" id="ieTools">
@@ -320,7 +320,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           </div>
           <div class="row mt"><button class="btn sm" id="crAll">전체 선택</button><button class="btn sm ghost" id="crNone">선택 해제</button></div>
           <button class="btn dark block mt" id="crApply">자르기 적용</button>
-          <p class="hint">미리보기에서 드래그해서 영역을 고르세요. 선택 영역 안을 드래그하면 옮길 수 있어요.</p>
+          <p class="hint">모서리·변의 네모를 끌어서 크기를 조절하세요. 안쪽을 끌면 옮겨지고, 바깥을 끌면 새로 골라요.</p>
         </div>
 
         <!-- 이어 붙이기 -->
@@ -390,7 +390,6 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <div class="lbl-row">파일 이름 <small>비워두면 저장 시점 날짜시간</small></div>
           <div class="row"><input class="input" id="ieName" placeholder="날짜시간 (YYMMDDhhmmss)"><span class="muted">.png</span></div>
           <div class="row mt"><button class="btn dark" style="flex:1" id="ieSave">PNG 저장</button><button class="btn" style="flex:1" id="ieCopy">PNG 복사</button></div>
-          <p class="hint">PNG는 무손실이라 화질이 떨어지지 않아요. Ctrl+S 저장 · Ctrl+Z 되돌리기</p>
         </div>
       </aside>
 
@@ -410,13 +409,16 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
             <h3>편집할 이미지를 넣어주세요</h3>
             <p>이 화면에 드래그 앤 드롭하거나, Ctrl+V로<br>클립보드 이미지를 바로 붙여넣을 수 있어요.</p>
             <label class="btn dark" for="ieFile"><i data-ic="upload"></i>이미지 파일 선택하기</label>
-            <div class="dz-stats">
-              <div><b>화질 열화 0%</b><small>원본 픽셀 유지</small></div>
-              <div><b>무손실 PNG</b><small>재압축 손실 없음</small></div>
-              <div><b>서버 전송 없음</b><small>100% 브라우저 처리</small></div>
+          </div>
+          <div class="canvas-wrap" id="ieWrap" hidden>
+            <canvas id="ieCanvas"></canvas>
+            <div class="shade" id="ieShade" hidden><i id="ieHole"></i></div>
+            <div class="sel" id="ieSel" hidden>
+              <span class="cross">+</span>
+              <span class="hd" data-h="nw"></span><span class="hd" data-h="n"></span><span class="hd" data-h="ne"></span><span class="hd" data-h="e"></span>
+              <span class="hd" data-h="se"></span><span class="hd" data-h="s"></span><span class="hd" data-h="sw"></span><span class="hd" data-h="w"></span>
             </div>
           </div>
-          <div class="canvas-wrap" id="ieWrap" hidden><canvas id="ieCanvas"></canvas><div class="sel" id="ieSel" hidden></div></div>
         </div>
       </div>
     </div>
@@ -486,10 +488,10 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <div class="row between mt"><small id="oocCount">0자</small><small class="muted">자동 임시 저장 중 · 창을 닫아도 남아 있어요</small></div>
         </div>
         <div class="sec">
-          <div class="grid2">
-            <div><span class="lbl">태그 (쉼표로 구분)</span><input class="input" id="oocTags" placeholder="예: 일상, 개그"></div>
-            <div><span class="lbl">수위</span><label class="check"><input type="checkbox" id="oocNsfw"> 🔞 성인 내용 (목록에서 가림)</label></div>
-          </div>
+          <div class="lbl-row">태그 <small>쉼표로 구분해서 적거나, 아래 기존 태그를 눌러 골라요</small></div>
+          <input class="input" id="oocTags" placeholder="예: 일상, 개그">
+          <div class="chips mt" id="oocTagPick" hidden></div>
+          <label class="check mt"><input type="checkbox" id="oocNsfw"> 🔞 성인 내용 (목록에서 가림)</label>
         </div>
       </div>
       <aside class="side">
@@ -861,11 +863,13 @@ const CP = (() => {
 
 /* ================= 1. 이미지 편집 ================= */
 const IE = (() => {
-  const view = $('#ieCanvas'), vctx = view.getContext('2d'), stage = $('#ieStage'), selBox = $('#ieSel');
+  const view = $('#ieCanvas'), vctx = view.getContext('2d'), stage = $('#ieStage');
+  const selBox = $('#ieSel'), shade = $('#ieShade'), hole = $('#ieHole');
   let work = null, original = null, history = [], sel = null, ratio = 0, drag = null, picking = false;
   let mergeItems = [];
 
   const tools = seg('ieTools', v => setTool(v));
+  const tool = () => tools.value;
   const bgView = seg('ieBg', v => { stage.className = 'stage ' + v; });
   const BG_HINT = {
     auto: '이미지 가장자리와 이어진 배경색을 찾아서 지워요. 단색 배경에 잘 맞아요.',
@@ -878,10 +882,11 @@ const IE = (() => {
 
   function setTool(t) {
     tools.set(t); $$('#p-image .tool').forEach(x => { x.hidden = x.dataset.tool !== t; });
-    picking = false; drawSel(); cursor();
+    picking = false;
+    if (t === 'crop' && work && !sel) { sel = maxRect(); clampSel(); syncCrop(); }
+    drawSel(); cursor();
   }
   function cursor() { view.style.cursor = picking ? 'crosshair' : tool() === 'crop' ? 'crosshair' : (tool() === 'bg' && bgMode.value === 'click') ? 'cell' : 'default'; }
-  const tool = () => tools.value;
 
   function render() {
     const has = !!work;
@@ -891,7 +896,7 @@ const IE = (() => {
     $('#rsOrig').textContent = original ? `원본 ${original.width}×${original.height}` : '';
     $('#ieUndo').disabled = !history.length; $('#ieReset').disabled = !original || !history.length; $('#ieClear').disabled = !has;
     ['ieSave', 'ieCopy', 'rsApply', 'crApply', 'crAll', 'bgRun', 'bgFill', 'mgAddWork'].forEach(id => { $('#' + id).disabled = !has; });
-    if (sel && has) clampSel(); else sel = null;
+    if (has) { if (!sel && tool() === 'crop') sel = maxRect(); if (sel) clampSel(); } else sel = null;
     syncCrop(); drawSel(); cursor();
   }
   function setWork(c, record = true) { if (record && work) { history.push(work); if (history.length > 20) history.shift(); } work = c; render(); }
@@ -913,8 +918,8 @@ const IE = (() => {
   stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drag'); addFiles(e.dataTransfer.files); });
 
   $('#ieUndo').onclick = undo;
-  function undo() { if (!history.length) return; work = history.pop(); render(); say('한 단계 되돌렸어요'); }
-  $('#ieReset').onclick = () => { if (original) { setWork(clone(original)); say('원본으로 되돌렸어요'); } };
+  function undo() { if (!history.length) return; work = history.pop(); sel = null; render(); say('한 단계 되돌렸어요'); }
+  $('#ieReset').onclick = () => { if (original) { sel = null; setWork(clone(original)); say('원본으로 되돌렸어요'); } };
   $('#ieClear').onclick = () => { if (!work || !confirm('편집 중인 이미지를 비울까요?')) return; work = null; original = null; history = []; render(); };
 
   /* 크기 */
@@ -926,7 +931,7 @@ const IE = (() => {
     const w = Math.round(+rsW.value), h = Math.round(+rsH.value);
     if (!(w >= 1 && h >= 1 && w <= 16384 && h <= 16384)) return say('가로·세로는 1~16384px 사이로 입력해 주세요', true);
     if (w === work.width && h === work.height) return say('지금 크기와 같아요');
-    setWork(resizeCanvas(work, w, h)); say(`${w} × ${h}px로 바꿨어요`);
+    sel = null; setWork(resizeCanvas(work, w, h)); say(`${w} × ${h}px로 바꿨어요`);
   };
 
   /* 자르기 */
@@ -938,10 +943,11 @@ const IE = (() => {
   }
   function syncCrop() { const s = sel || { x: 0, y: 0, w: work?.width || 0, h: work?.height || 0 }; [s.x, s.y, s.w, s.h].forEach((v, i) => { if (document.activeElement !== crIn[i]) crIn[i].value = Math.round(v); }); }
   function drawSel() {
-    if (!work || tool() !== 'crop' || !sel) { selBox.hidden = true; return; }
+    if (!work || tool() !== 'crop' || !sel) { selBox.hidden = true; shade.hidden = true; return; }
     const k = view.clientWidth / work.width;
-    Object.assign(selBox.style, { left: sel.x * k + 'px', top: sel.y * k + 'px', width: sel.w * k + 'px', height: sel.h * k + 'px' });
-    selBox.hidden = false;
+    const box = { left: sel.x * k + 'px', top: sel.y * k + 'px', width: sel.w * k + 'px', height: sel.h * k + 'px' };
+    Object.assign(selBox.style, box); Object.assign(hole.style, box);
+    selBox.hidden = false; shade.hidden = false;
   }
   new ResizeObserver(drawSel).observe(view);
   function maxRect() {
@@ -960,6 +966,7 @@ const IE = (() => {
   $('#crNone').onclick = () => { sel = null; syncCrop(); drawSel(); };
   $('#crApply').onclick = () => {
     if (!sel) return say('미리보기에서 자를 영역을 먼저 골라 주세요', true);
+    if (sel.x === 0 && sel.y === 0 && sel.w === work.width && sel.h === work.height) return say('선택 영역이 이미지 전체예요 · 네모를 끌어서 줄여 주세요');
     const r = sel, out = mk(r.w, r.h); out.getContext('2d').drawImage(work, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
     sel = null; setWork(out); say(`${r.w} × ${r.h}px로 잘랐어요`);
   };
@@ -968,6 +975,30 @@ const IE = (() => {
     const r = view.getBoundingClientRect();
     return { x: Math.max(0, Math.min(work.width, Math.round((e.clientX - r.left) * work.width / r.width))), y: Math.max(0, Math.min(work.height, Math.round((e.clientY - r.top) * work.height / r.height))) };
   }
+  // 모서리·변 네모를 끌어서 크기 조절
+  function resizeSel(hd, p) {
+    const W = work.width, H = work.height, o = drag.orig;
+    const L = o.x, T = o.y, R = o.x + o.w, B = o.y + o.h;
+    const hx = hd.includes('w') ? -1 : hd.includes('e') ? 1 : 0, vy = hd.includes('n') ? -1 : hd.includes('s') ? 1 : 0;
+    const ax = hx < 0 ? R : L, ay = vy < 0 ? B : T, cx = (L + R) / 2, cy = (T + B) / 2;
+    let w = hx ? Math.max(1, hx < 0 ? ax - p.x : p.x - ax) : o.w;
+    let h = vy ? Math.max(1, vy < 0 ? ay - p.y : p.y - ay) : o.h;
+    const maxW = hx ? (hx < 0 ? ax : W - ax) : (ratio ? 2 * Math.min(cx, W - cx) : W);
+    const maxH = vy ? (vy < 0 ? ay : H - ay) : (ratio ? 2 * Math.min(cy, H - cy) : H);
+    if (ratio) { if (hx && vy) { if (w / h > ratio) h = w / ratio; else w = h * ratio; } else if (hx) h = w / ratio; else w = h * ratio; }
+    if (w > maxW) { w = maxW; if (ratio) h = w / ratio; }
+    if (h > maxH) { h = maxH; if (ratio) w = h * ratio; }
+    sel = {
+      x: hx ? (hx < 0 ? ax - w : ax) : (ratio ? cx - w / 2 : L),
+      y: vy ? (vy < 0 ? ay - h : ay) : (ratio ? cy - h / 2 : T), w, h
+    };
+  }
+  selBox.addEventListener('pointerdown', e => {
+    const hd = e.target.closest('.hd'); if (!hd || !sel || !work) return;
+    e.preventDefault(); e.stopPropagation(); hd.setPointerCapture(e.pointerId);
+    drag = { handle: hd.dataset.h, orig: { ...sel } };
+  });
+  selBox.addEventListener('pointermove', e => { if (drag?.handle) { resizeSel(drag.handle, toImg(e)); drawSel(); syncCrop(); } });
   view.addEventListener('pointerdown', e => {
     if (!work || e.button !== 0) return;
     const p = toImg(e);
@@ -978,7 +1009,7 @@ const IE = (() => {
     drag = (sel && p.x >= sel.x && p.x <= sel.x + sel.w && p.y >= sel.y && p.y <= sel.y + sel.h) ? { move: true, dx: p.x - sel.x, dy: p.y - sel.y } : { move: false, sx: p.x, sy: p.y };
   });
   view.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag || drag.handle) return;
     const p = toImg(e), W = work.width, H = work.height;
     if (drag.move) { sel.x = Math.max(0, Math.min(p.x - drag.dx, W - sel.w)); sel.y = Math.max(0, Math.min(p.y - drag.dy, H - sel.h)); }
     else {
@@ -991,8 +1022,12 @@ const IE = (() => {
     }
     drawSel(); syncCrop();
   });
-  const endDrag = () => { if (!drag) return; drag = null; if (sel && (sel.w < 3 || sel.h < 3)) sel = null; else if (sel) clampSel(); drawSel(); syncCrop(); };
-  view.addEventListener('pointerup', endDrag); view.addEventListener('pointercancel', endDrag);
+  const endDrag = () => {
+    if (!drag) return; const fresh = !drag.move && !drag.handle; drag = null;
+    if (fresh && sel && (sel.w < 3 || sel.h < 3)) sel = null;
+    if (sel) clampSel(); drawSel(); syncCrop();
+  };
+  [view, selBox].forEach(t => { t.addEventListener('pointerup', endDrag); t.addEventListener('pointercancel', endDrag); });
 
   /* 배경 투명화 */
   function edgeColor(d, W, H) {
@@ -1103,6 +1138,7 @@ const IE = (() => {
       const pos = fit ? 0 : al === 'start' ? 0 : al === 'end' ? cross : Math.round(cross / 2);
       if (horiz) { x.drawImage(img, off, pos); off += s.w + gap; } else { x.drawImage(img, pos, off); off += s.h + gap; }
     });
+    sel = null;
     if (work) setWork(out); else open(out);
     say(`${n}장을 ${W} × ${H}px로 합쳤어요`);
   };
@@ -1217,18 +1253,31 @@ const FR = (() => {
 })();
 
 const OOC = (() => {
-  const ta = $('#oocText'), title = $('#oocTitle'), tags = $('#oocTags'), nsfw = $('#oocNsfw');
+  const ta = $('#oocText'), title = $('#oocTitle'), tags = $('#oocTags'), nsfw = $('#oocNsfw'), pick = $('#oocTagPick');
   let editingId = null;
   const draft = () => ({ title: title.value, text: ta.value, tags: tags.value, nsfw: nsfw.checked, editingId });
   const saveDraft = debounce(() => store.set('ooc-draft', draft()), 400);
-  function load(d) { title.value = d.title || ''; ta.value = d.text || ''; tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; editingId = d.editingId || null; refresh(); saveDraft(); }
+  function load(d) { title.value = d.title || ''; ta.value = d.text || ''; tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; editingId = d.editingId || null; refresh(); renderTagPick(); saveDraft(); }
   function refresh() {
     $('#oocCount').textContent = ta.value.length.toLocaleString() + '자';
     const it = editingId && Vault.get(editingId); if (editingId && !it) editingId = null;
     $('#oocMode').textContent = it ? `편집 중 · ${it.title}` : '새 글'; FR.recount();
   }
+  // 보관소에 저장된 태그를 눌러서 넣고 빼기
+  function renderTagPick(list = Vault.tags()) {
+    const cur = parseTags(tags.value);
+    pick.hidden = !list.length;
+    pick.replaceChildren(...list.map(t => { const b = el('button', 'chip' + (cur.includes(t) ? ' on' : ''), '#' + t); b.type = 'button'; b.dataset.tag = t; return b; }));
+  }
+  pick.addEventListener('click', e => {
+    const b = e.target.closest('[data-tag]'); if (!b) return;
+    const t = b.dataset.tag; let cur = parseTags(tags.value);
+    cur = cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t];
+    tags.value = cur.join(', '); renderTagPick(); saveDraft();
+  });
   const isSaved = () => { const it = editingId && Vault.get(editingId); return !ta.value.trim() || (it && it.text === ta.value); };
   [ta, title, tags].forEach(x => x.addEventListener('input', () => { refresh(); saveDraft(); }));
+  tags.addEventListener('input', () => renderTagPick());
   nsfw.addEventListener('change', saveDraft);
 
   $('#oocIns').addEventListener('click', e => { const b = e.target.closest('[data-ins]'); if (b) replaceRange(ta, ta.selectionStart, ta.selectionEnd, b.dataset.ins); });
@@ -1247,23 +1296,24 @@ const OOC = (() => {
     const was = editingId;
     const it = Vault.upsert({ id: editingId, title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked });
     if (!it) return;
-    editingId = it.id; title.value = it.title; refresh(); saveDraft();
+    editingId = it.id; title.value = it.title; refresh(); renderTagPick(); saveDraft();
     say(was ? '수정한 내용을 보관소에 저장했어요' : '보관소에 저장했어요');
   };
   $('#oocNew').onclick = () => { if (!isSaved() && !confirm('보관소에 저장하지 않은 내용이 있어요. 비우고 새로 쓸까요?')) return; load({}); ta.focus(); };
 
-  load(store.get('ooc-draft', {}));
   return {
+    init: () => load(store.get('ooc-draft', {})),
     edit(it) { if (it.id !== editingId && !isSaved() && !confirm('작업대에 저장하지 않은 내용이 있어요. 이 글로 바꿀까요?')) return; load({ ...it, editingId: it.id }); showTab('ooc'); ta.focus(); },
     newWith(t) { if (!isSaved() && !confirm('작업대에 저장하지 않은 내용이 있어요. 비우고 새로 쓸까요?')) return; load({ title: t }); showTab('ooc'); ta.focus(); },
     append(text) { showTab('ooc'); const end = ta.value.length; replaceRange(ta, end, end, (ta.value.trim() ? '\n\n' : '') + text); say('OOC 작업대에 붙여 넣었어요'); },
-    refresh
+    refresh, renderTagPick
   };
 })();
 
 /* ================= 4. OOC 보관소 ================= */
 const Vault = (() => {
   let items = store.get('ooc-vault', []); if (!Array.isArray(items)) items = [];
+  let tagCache = [];
   const st = { q: '', kind: 'all', tag: null, sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), swap: store.get('vt-swap', 'swap-cu') };
   const persist = () => { if (!store.set('ooc-vault', items)) say('저장 공간이 가득 찼어요 · 백업 후 오래된 글을 정리해 주세요', true); };
   const get = id => items.find(x => x.id === id);
@@ -1283,7 +1333,7 @@ const Vault = (() => {
   function card(it) {
     const veiled = it.nsfw && st.veil;
     return `<article class="card" data-id="${it.id}" tabindex="0">
-      <div class="card-top"><span class="dots"><i></i><i></i><i></i></span><span class="count">${it.text.length.toLocaleString()}자</span>
+      <div class="card-top"><span class="count">${it.text.length.toLocaleString()}자</span>
         <button class="icon-btn" data-act="copy" title="복사">${ic('copy')}</button><button class="icon-btn" data-act="swap" title="치환 복사">${ic('swap')}</button></div>
       <h3 class="card-title">${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}<span>${esc(it.title)}</span></h3>
       ${veiled ? '<div class="veil"><b>19</b><span>성인 내용이 있어서 목록에선 가려 두었어요</span><span class="go">글에서 확인하기 →</span></div>' : `<div class="card-body">${hl(it.text.slice(0, 400))}</div>`}
@@ -1293,8 +1343,9 @@ const Vault = (() => {
   function render() {
     const counts = new Map(); items.forEach(it => it.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
     if (st.tag && !counts.has(st.tag)) st.tag = null;
-    const tagList = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, 'ko'));
-    $('#vtTags').replaceChildren(...[null, ...tagList].map(t => { const b = el('button', 'chip' + (st.tag === t ? ' on' : ''), t ?? '모든 태그'); b.dataset.tag = t ?? ''; return b; }));
+    tagCache = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, 'ko'));
+    OOC.renderTagPick(tagCache);
+    $('#vtTags').replaceChildren(...[null, ...tagCache].map(t => { const b = el('button', 'chip' + (st.tag === t ? ' on' : ''), t ?? '모든 태그'); b.dataset.tag = t ?? ''; return b; }));
     const list = filtered(); $('#vtCount').textContent = `${list.length} / ${items.length}개`;
     const box = $('#vtCards');
     if (!list.length) {
@@ -1332,7 +1383,7 @@ const Vault = (() => {
     const q = st.q.trim(); if (q && !filtered().length) { OOC.newWith(q); e.target.value = ''; st.q = ''; render(); }
   });
   $('#vtNew').onclick = () => OOC.newWith('');
-  const kind = seg('vtKind', v => { st.kind = v; render(); });
+  seg('vtKind', v => { st.kind = v; render(); });
   $('#vtTags').addEventListener('click', e => { const b = e.target.closest('[data-tag]'); if (!b) return; const t = b.dataset.tag || null; st.tag = st.tag === t ? null : t; render(); });
   $$('input[name=vtSort]').forEach(r => { r.checked = r.value === st.sort; r.onchange = () => { st.sort = r.value; store.set('vt-sort', st.sort); render(); }; });
   $('#vtVeil').checked = st.veil; $('#vtVeil').onchange = e => { st.veil = e.target.checked; store.set('vt-veil', st.veil); render(); };
@@ -1359,7 +1410,7 @@ const Vault = (() => {
     } catch { say('백업 파일을 읽을 수 없어요', true); }
   };
   render();
-  return { get, upsert, render };
+  return { get, upsert, render, tags: () => tagCache };
 })();
 
 /* ================= 5. AI 점수 (IGX Radiosonde V2) ================= */
@@ -1624,6 +1675,8 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); $('#ieSave').click(); }
   if (mod && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); IE.undo(); }
 });
+
+OOC.init();
 route();
 </script>
 </body>
