@@ -1903,12 +1903,13 @@ const Score = (() => {
   const useAta = (name, r) => r.status === 'missing' && (mode === 'fallback' || catalog.length) ? ataOf(name) : null;
   function ataBody(a) {
     const out = [];
-    if (a.rate != null) {
-      const sc = el('div', 'sc-score'); sc.append(el('b', '', String(+a.rate.toFixed(2))), el('span', '', '% 성공률'));
-      const tr = el('div', 'sc-track'), fill = el('i'); fill.style.width = a.rate + '%'; tr.append(fill); out.push(sc, tr);
-    }
-    const ok = !a.status || a.status === '정상';
-    out.push(el('p', 'note' + (ok ? '' : ' warn'), `IGX에 없어서 ATA 기준 · 상태 ${a.status || '확인 불가'} · 업데이트 ${a.updated || '시각 정보 없음'} · ${clock(ata.at)} 확인`));
+    // 게이지는 성공률이 아니라 상태 기준: 정상 = 초록 꽉 참 · 느림 = 노랑 절반 · 그 밖(장애 등) = 빨강 조금
+    const st = a.status || '확인 불가', ok = !a.status || st === '정상', slow = /느림|지연/.test(st);
+    const level = !a.status ? { w: 0, c: '#8a8a8a' } : ok ? { w: 100, c: 'var(--ok)' } : slow ? { w: 50, c: '#e0a100' } : { w: 20, c: 'var(--warn)' };
+    const sc = el('div', 'sc-score'), word = el('b', '', st); word.style.color = level.c;
+    sc.append(word, el('span', '', a.rate != null ? `성공률 ${+a.rate.toFixed(2)}%` : ''));
+    const tr = el('div', 'sc-track'), fill = el('i'); fill.style.width = level.w + '%'; fill.style.background = level.c; tr.append(fill); out.push(sc, tr);
+    out.push(el('p', 'note' + (ok ? '' : ' warn'), `IGX에 없어서 ATA 기준 · 업데이트 ${a.updated || '시각 정보 없음'} · ${clock(ata.at)} 확인`));
     const link = el('a', 'sc-link', 'ATA에서 보기 ↗'); link.href = ATA_URL; link.target = '_blank'; link.rel = 'noopener'; out.push(link);
     return out;
   }
