@@ -1917,7 +1917,8 @@ const Score = (() => {
     const seen = new Set(), frag = document.createDocumentFragment();
     const add = (value, label) => { const k = norm(value); if (!k || seen.has(k)) return; seen.add(k); const o = el('option'); o.value = value; o.label = label; frag.append(o); };
     for (const m of catalog) add(m.display, m.provider ? `${m.provider} · ${m.id}` : m.id);
-    for (const m of ata.models) add(m.name, (m.provider ? m.provider + ' · ' : '') + m.version + ' · ATA');
+    const igx = new Set(catalog.flatMap(m => [norm(m.display), norm(m.id)]));
+    for (const m of ata.models) { if (igx.has(norm(m.name)) || igx.has(norm(m.version))) continue; add(m.name, (m.provider ? m.provider + ' · ' : '') + m.version + ' · ATA'); }
     $('#scList').replaceChildren(frag);
   }
   async function refresh(manual = false) {
