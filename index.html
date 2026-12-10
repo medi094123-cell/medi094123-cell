@@ -607,7 +607,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
   <section class="panel" id="p-score">
     <div class="bar sub">
       <p class="msg" id="scMsg"><span class="sq"></span><span id="scStatus">점수 확인 전이에요</span></p>
-      <div class="bar-r"><button class="btn sm dark" id="scRefresh">↻ 새로고침</button><a class="btn sm" href="https://rs.igx.kr/" target="_blank" rel="noopener">사이트 열기 ↗</a></div>
+      <div class="bar-r"><button class="btn sm dark" id="scRefresh">↻ 새로고침</button><a class="btn sm" href="https://rs.igx.kr/" target="_blank" rel="noopener">IGX 점수 ↗</a><a class="btn sm" href="https://www.allthatai.io/status" target="_blank" rel="noopener">ATA 상태 ↗</a></div>
     </div>
     <div class="sec">
       <div class="h">모델 추가</div>
@@ -1757,6 +1757,7 @@ const Score = (() => {
   let interval = [0, 1, 5, 10].includes(+store.get('sc-interval', 5)) ? +store.get('sc-interval', 5) : 5;
   let sortBy = store.get('sc-sort', 'added') === 'score' ? 'score' : 'added';
   let catalog = [], catalogAt = 0, scores = {}, mode = 'idle', busy = false, lastOk = 0, lastTry = 0, retryAt = 0, msg = '', timer = null, addTimer = null;
+  let ata = { models: [], at: 0, err: '' };
 
   function resolve(name) {
     const raw = clean(name), key = norm(raw);
@@ -1793,15 +1794,105 @@ const Score = (() => {
       map.set(m.model, { id: m.model, display: typeof m.display === 'string' && m.display.trim() ? m.display.trim() : m.model, provider: String(p.provider || '') });
     }
     if (!map.size) throw fail('format', '모델 목록이 비어 있어요');
-    catalog = [...map.values()]; catalogAt = Date.now();
-    const seen = new Set(), frag = document.createDocumentFragment();
-    for (const m of catalog) { if (seen.has(m.display)) continue; seen.add(m.display); const o = el('option'); o.value = m.display; o.label = m.provider ? `${m.provider} · ${m.id}` : m.id; frag.append(o); }
-    $('#scList').replaceChildren(frag);
+    catalog = [...map.values()]; catalogAt = Date.now(); fillList();
   }
   function readSample(d) {
     if (typeof d?.score !== 'number' || !Number.isFinite(d.score)) return { error: '점수 정보가 없어요' };
     const at = typeof d.measuredAt === 'number' ? d.measuredAt : Date.parse(String(d.measuredAt || '').trim().replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'));
     return { score: Math.max(0, Math.min(100, d.score)), at: Number.isFinite(at) ? at : null, status: String(d.status || '') };
+  }
+  /* ===== ATA 상태 (allthatai.io/status): IGX에 없는 모델은 여기서 가져와요 ===== */
+  const ATA_URL = 'https://www.allthatai.io/status';
+  // 브라우저는 다른 사이트의 페이지를 직접 읽지 못하는 경우가 많아서, 직접 → 중계 서비스 순서로 시도해요
+  const ATA_ROUTES = [
+    u => u,
+    u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+    u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u),
+    u => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
+  ];
+  let ataTask = null;
+  // "16분 전", "하루 전", "3달 전" 같은 글을 분 단위 숫자로 바꿔요 (같은 모델이 두 줄일 때 더 최근 쪽을 고르려고)
+  function agoMin(t) {
+    t = String(t || '');
+    if (/방금|지금/.test(t)) return 0;
+    const m = t.match(/(\d+)\s*(초|분|시간|일|주|달|개월|년)/);
+    let n, u;
+    if (m) { n = +m[1]; u = m[2]; }
+    else if (/하루/.test(t)) { n = 1; u = '일'; }
+    else if (/한\s*시간/.test(t)) { n = 1; u = '시간'; }
+    else if (/한\s*달/.test(t)) { n = 1; u = '달'; }
+    else if (/일\s*년|한\s*해/.test(t)) { n = 1; u = '년'; }
+    else return null;
+    return n * { 초: 1 / 60, 분: 1, 시간: 60, 일: 1440, 주: 10080, 달: 43200, 개월: 43200, 년: 525600 }[u];
+  }
+  function parseAta(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html'), best = new Map();
+    doc.querySelectorAll('table').forEach(tb => {
+      const heads = [...tb.querySelectorAll('th')].map(x => clean(x.textContent));
+      const col = (word, fallback) => { const i = heads.findIndex(h => h.includes(word)); return i >= 0 ? i : fallback; };
+      let provider = '';
+      for (let p = tb.previousElementSibling; p && !provider; p = p.previousElementSibling) {
+        if (p.matches('table') || p.querySelector('table')) break;
+        const img = p.matches('img') ? p : p.querySelector('img[alt]');
+        provider = clean((img && img.getAttribute('alt')) || p.textContent).slice(0, 40);
+      }
+      tb.querySelectorAll('tr').forEach(tr => {
+        const td = [...tr.querySelectorAll('td')].map(x => clean(x.textContent)); if (td.length < 4) return;
+        const n = td.length, i = { name: col('모델명', 0), version: col('버전', 1), status: col('상태', 3), rate: col('성공률', n - 2), updated: col('업데이트', n - 1) };
+        const name = td[i.name], version = td[i.version] || name; if (!name) return;
+        const rate = parseFloat(String(td[i.rate] || '').replace('%', ''));
+        const m = { name, version, status: td[i.status] || '', rate: Number.isFinite(rate) ? Math.max(0, Math.min(100, rate)) : null, updated: td[i.updated] || '', age: agoMin(td[i.updated]), provider };
+        const key = norm(version), old = best.get(key);
+        if (!old || (m.age ?? Infinity) < (old.age ?? Infinity)) best.set(key, m);
+      });
+    });
+    return [...best.values()];
+  }
+  async function loadAta() {
+    let last = null;
+    for (const route of ATA_ROUTES) {
+      try {
+        const res = await fetch(route(ATA_URL), { credentials: 'omit', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+        if (!res.ok) throw fail('http', `응답 오류 (HTTP ${res.status})`);
+        const models = parseAta(await res.text());
+        if (models.length) return models;
+        throw fail('format', '모델 표를 찾지 못했어요');
+      } catch (e) { last = e; }
+    }
+    throw fail('ata', 'ATA 상태 사이트를 불러오지 못했어요' + (last && last.message ? ' (' + last.message + ')' : ''));
+  }
+  function loadAtaOnce() {
+    if (!ataTask) ataTask = loadAta().then(m => { ata.models = m; ata.at = Date.now(); ata.err = ''; fillList(); }).catch(e => { ata.err = e.message; }).finally(() => { ataTask = null; });
+    return ataTask;
+  }
+  async function refreshAta() {
+    if (!watch.some(n => resolve(n).status === 'missing')) return;
+    if (ata.models.length && Date.now() - ata.at < 60000) return;
+    await loadAtaOnce();
+  }
+  function ataOf(name) {
+    const key = norm(name); if (!key || !ata.models.length) return null;
+    const pick = list => list.sort((a, b) => (a.age ?? Infinity) - (b.age ?? Infinity))[0] || null;
+    return pick(ata.models.filter(m => norm(m.name) === key)) || pick(ata.models.filter(m => norm(m.version) === key));
+  }
+  const useAta = (name, r) => r.status === 'missing' && (mode === 'fallback' || catalog.length) ? ataOf(name) : null;
+  function ataBody(a) {
+    const out = [];
+    if (a.rate != null) {
+      const sc = el('div', 'sc-score'); sc.append(el('b', '', String(+a.rate.toFixed(2))), el('span', '', '% 성공률'));
+      const tr = el('div', 'sc-track'), fill = el('i'); fill.style.width = a.rate + '%'; tr.append(fill); out.push(sc, tr);
+    }
+    const ok = !a.status || a.status === '정상';
+    out.push(el('p', 'note' + (ok ? '' : ' warn'), `IGX에 없어서 ATA 기준 · 상태 ${a.status || '확인 불가'} · 업데이트 ${a.updated || '시각 정보 없음'} · ${clock(ata.at)} 확인`));
+    const link = el('a', 'sc-link', 'ATA에서 보기 ↗'); link.href = ATA_URL; link.target = '_blank'; link.rel = 'noopener'; out.push(link);
+    return out;
+  }
+  function fillList() {
+    const seen = new Set(), frag = document.createDocumentFragment();
+    const add = (value, label) => { const k = norm(value); if (!k || seen.has(k)) return; seen.add(k); const o = el('option'); o.value = value; o.label = label; frag.append(o); };
+    for (const m of catalog) add(m.display, m.provider ? `${m.provider} · ${m.id}` : m.id);
+    for (const m of ata.models) add(m.name, (m.provider ? m.provider + ' · ' : '') + m.version + ' · ATA');
+    $('#scList').replaceChildren(frag);
   }
   async function refresh(manual = false) {
     if (busy) return;
@@ -1817,7 +1908,7 @@ const Score = (() => {
       }
       mode = 'live'; lastOk = Date.now(); msg = '';
     } catch (e) { mode = catalog.length ? 'live' : 'fallback'; msg = e.message; }
-    finally { busy = false; paint(); preview(); }
+    finally { paint(); await refreshAta(); busy = false; paint(); preview(); }
   }
   function hint(text, cls = '') { const b = $('#scPreview'); b.textContent = text; b.className = 'hint' + (cls ? ' ' + cls : ''); }
   function preview() {
@@ -1826,20 +1917,30 @@ const Score = (() => {
     const r = resolve(name);
     if (r.status === 'found') hint('일치하는 모델: ' + label(r.model), 'ok');
     else if (r.status === 'ambiguous') hint('여러 모델과 일치해요 · 모델 ID로 입력해 주세요: ' + r.candidates.slice(0, 3).map(m => m.id).join(', '), 'warn');
-    else hint('지금 사이트에 없는 이름이에요 · 추가해 두면 등록될 때 자동으로 연결돼요');
+    else {
+      const a = ataOf(name);
+      if (a) hint('IGX에는 없지만 ATA 상태 사이트에서 찾았어요: ' + a.name + ' (' + a.version + ')', 'ok');
+      else {
+        if (!ata.models.length && !ata.err) loadAtaOnce().then(() => { paint(); preview(); });
+        hint(ata.err ? 'IGX에 없는 이름이에요 · ' + ata.err : '지금 사이트에 없는 이름이에요 · 추가해 두면 등록될 때 자동으로 연결돼요');
+      }
+    }
   }
-  const scoreOf = n => { const r = resolve(n), s = r.status === 'found' && scores[r.model.id]; return s && !s.error ? s.score : -1; };
+  const scoreOf = n => { const r = resolve(n), s = r.status === 'found' && scores[r.model.id]; if (s && !s.error) return s.score; const a = useAta(n, r); return a && a.rate != null ? a.rate / 1000 - 1 : -1; };
   function card(name) {
     const r = resolve(name), c = el('article', 'sc-card'), head = el('div', 'sc-head'), t = el('div');
     t.append(el('strong', '', name));
     if (r.status === 'found') { const sub = [r.model.provider, r.model.id !== name ? r.model.id : ''].filter(Boolean).join(' · '); if (sub) t.append(el('small', '', sub)); }
+    const ta = useAta(name, r);
+    if (ta) { const sub = [ta.provider, ta.version !== name ? ta.version : ''].filter(Boolean).join(' · '); if (sub) t.append(el('small', '', sub)); }
     const x = el('button', 'icon-btn', '✕'); x.title = '삭제'; x.setAttribute('aria-label', name + ' 삭제');
     x.onclick = () => { watch = watch.filter(n => n !== name); store.set('sc-models', watch); paint(); };
     head.append(t, x); c.append(head);
-    if (mode === 'fallback') { const a = el('a', 'sc-link', '사이트에서 보기 ↗'); a.href = SITE; a.target = '_blank'; a.rel = 'noopener'; c.append(el('p', 'note', '점수는 사이트에서 확인해 주세요'), a); }
+    if (ta) c.append(...ataBody(ta));
+    else if (mode === 'fallback') { const a = el('a', 'sc-link', '사이트에서 보기 ↗'); a.href = SITE; a.target = '_blank'; a.rel = 'noopener'; c.append(el('p', 'note', '점수는 사이트에서 확인해 주세요'), a); }
     else if (!catalog.length) c.append(el('p', 'note', busy ? '불러오는 중…' : '점수 확인 전이에요'));
     else if (r.status === 'ambiguous') c.append(el('p', 'note warn', '여러 모델과 일치해요 · 모델 ID로 다시 추가해 주세요 (' + r.candidates.slice(0, 3).map(m => m.id).join(', ') + ')'));
-    else if (r.status === 'missing') c.append(el('p', 'note', '사이트에서 아직 찾지 못했어요 · 등록되면 자동으로 표시돼요'));
+    else if (r.status === 'missing') c.append(el('p', 'note' + (ata.err ? ' warn' : ''), ata.err ? 'IGX에서 찾지 못했어요 · ' + ata.err : '사이트에서 아직 찾지 못했어요 · 등록되면 자동으로 표시돼요'));
     else {
       const s = scores[r.model.id];
       if (!s) c.append(el('p', 'note', busy ? '불러오는 중…' : '점수 확인 전이에요'));
@@ -1859,7 +1960,7 @@ const Score = (() => {
     else if (mode === 'fallback') { text = '점수를 직접 불러올 수 없어요 · 사이트에서 확인해 주세요'; err = true; }
     else if (msg) { text = msg; err = true; }
     else if (!lastOk) text = watch.length ? '점수 확인 전이에요' : '확인할 AI 모델을 추가해 주세요';
-    else text = `IGX V2 · ${watch.filter(n => resolve(n).status === 'found').length}/${watch.length}개 연결 · ${clock(lastOk)} 확인`;
+    else { const viaAta = watch.filter(x => useAta(x, resolve(x))).length; text = `IGX V2 · ${watch.filter(n => resolve(n).status === 'found').length}/${watch.length}개 연결 · ${clock(lastOk)} 확인` + (viaAta ? ` · ATA ${viaAta}개` : ''); }
     $('#scStatus').textContent = text; $('#scMsg').classList.toggle('err', err);
     $('#scRefresh').disabled = busy || mode === 'fallback'; $('#scFallback').hidden = mode !== 'fallback';
     $('#scInterval').disabled = mode === 'fallback'; $('#scClear').disabled = !watch.length; $('#scCount').textContent = watch.length + '개';
