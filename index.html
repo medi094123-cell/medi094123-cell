@@ -1914,11 +1914,16 @@ const Score = (() => {
     return out;
   }
   function fillList() {
-    const seen = new Set(), frag = document.createDocumentFragment();
-    const add = (value, label) => { const k = norm(value); if (!k || seen.has(k)) return; seen.add(k); const o = el('option'); o.value = value; o.label = label; frag.append(o); };
-    for (const m of catalog) add(m.display, m.provider ? `${m.provider} · ${m.id}` : m.id);
+    const HIDE = /solar|grok|hyperclova/i, hidden = (...xs) => xs.some(x => HIDE.test(String(x || '')));
+    const seen = new Set(), items = [];
+    const add = (value, label) => { const k = norm(value); if (!k || seen.has(k)) return; seen.add(k); items.push({ value, label }); };
+    for (const m of catalog) if (!hidden(m.display, m.id)) add(m.display, m.provider ? `${m.provider} · ${m.id}` : m.id);
     const igx = new Set(catalog.flatMap(m => [norm(m.display), norm(m.id)]));
-    for (const m of ata.models) { if (igx.has(norm(m.name)) || igx.has(norm(m.version))) continue; add(m.name, (m.provider ? m.provider + ' · ' : '') + m.version + ' · ATA'); }
+    for (const m of ata.models) { if (hidden(m.name, m.version) || igx.has(norm(m.name)) || igx.has(norm(m.version))) continue; add(m.name, (m.provider ? m.provider + ' · ' : '') + m.version + ' · ATA'); }
+    // IGX·ATA를 섞어서 모델 이름 순서로 보여줘요 (같은 계열끼리 모이고 숫자는 크기 순)
+    items.sort((x, y) => x.value.localeCompare(y.value, 'en', { numeric: true, sensitivity: 'base' }));
+    const frag = document.createDocumentFragment();
+    for (const it of items) { const o = el('option'); o.value = it.value; o.label = it.label; frag.append(o); }
     $('#scList').replaceChildren(frag);
   }
   async function refresh(manual = false) {
