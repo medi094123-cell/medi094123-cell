@@ -1757,7 +1757,7 @@ const Score = (() => {
   let interval = [0, 1, 5, 10].includes(+store.get('sc-interval', 5)) ? +store.get('sc-interval', 5) : 5;
   let sortBy = store.get('sc-sort', 'added') === 'score' ? 'score' : 'added';
   let catalog = [], catalogAt = 0, scores = {}, mode = 'idle', busy = false, lastOk = 0, lastTry = 0, retryAt = 0, msg = '', timer = null, addTimer = null;
-  let ata = { models: [], at: 0, err: '' };
+  let ata = { models: [], at: 0, err: '', tried: 0 };
 
   function resolve(name) {
     const raw = clean(name), key = norm(raw);
@@ -1808,7 +1808,8 @@ const Score = (() => {
     u => u,
     u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
     u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u),
-    u => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
+    u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+    u => 'https://r.jina.ai/' + u
   ];
   let ataTask = null;
   // "16분 전", "하루 전", "3달 전" 같은 글을 분 단위 숫자로 바꿔요 (같은 모델이 두 줄일 때 더 최근 쪽을 고르려고)
@@ -1848,13 +1849,37 @@ const Score = (() => {
     });
     return [...best.values()];
   }
+  function addAtaRow(best, td, heads, provider) {
+    if (td.length < 4) return;
+    const col = (word, fallback) => { const i = heads.findIndex(h => h.includes(word)); return i >= 0 ? i : fallback; };
+    const n = td.length, i = { name: col('모델명', 0), version: col('버전', 1), status: col('상태', 3), rate: col('성공률', n - 2), updated: col('업데이트', n - 1) };
+    const name = td[i.name], version = td[i.version] || name; if (!name) return;
+    const rate = parseFloat(String(td[i.rate] || '').replace('%', ''));
+    const m = { name, version, status: td[i.status] || '', rate: Number.isFinite(rate) ? Math.max(0, Math.min(100, rate)) : null, updated: td[i.updated] || '', age: agoMin(td[i.updated]), provider };
+    const key = norm(version), old = best.get(key);
+    if (!old || (m.age ?? Infinity) < (old.age ?? Infinity)) best.set(key, m);
+  }
+  function parseAtaMd(text) {
+    const best = new Map(); let provider = '', heads = [];
+    for (const line of String(text).split('\n')) {
+      const im = line.match(/^!\[([^\]]*)\]\([^)]*\)\s*(.*)$/);
+      if (im) { provider = clean(im[2] || im[1]).slice(0, 40); heads = []; continue; }
+      const t = line.trim(); if (!t.startsWith('|')) continue;
+      const cells = t.replace(/^\||\|\s*$/g, '').split('|').map(clean);
+      if (cells.every(c => !c || /^:?-{2,}:?$/.test(c))) continue;
+      if (cells.some(c => c.includes('모델명'))) { heads = cells; continue; }
+      addAtaRow(best, cells, heads, provider);
+    }
+    return [...best.values()];
+  }
   async function loadAta() {
     let last = null;
     for (const route of ATA_ROUTES) {
       try {
         const res = await fetch(route(ATA_URL), { credentials: 'omit', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
         if (!res.ok) throw fail('http', `응답 오류 (HTTP ${res.status})`);
-        const models = parseAta(await res.text());
+        const text = await res.text();
+        let models = parseAta(text); if (!models.length) models = parseAtaMd(text);
         if (models.length) return models;
         throw fail('format', '모델 표를 찾지 못했어요');
       } catch (e) { last = e; }
@@ -1862,12 +1887,12 @@ const Score = (() => {
     throw fail('ata', 'ATA 상태 사이트를 불러오지 못했어요' + (last && last.message ? ' (' + last.message + ')' : ''));
   }
   function loadAtaOnce() {
-    if (!ataTask) ataTask = loadAta().then(m => { ata.models = m; ata.at = Date.now(); ata.err = ''; fillList(); }).catch(e => { ata.err = e.message; }).finally(() => { ataTask = null; });
+    if (!ataTask) { ata.tried = Date.now(); ataTask = loadAta().then(m => { ata.models = m; ata.at = Date.now(); ata.err = ''; fillList(); }).catch(e => { ata.err = e.message; }).finally(() => { ataTask = null; }); }
     return ataTask;
   }
   async function refreshAta() {
-    if (!watch.some(n => resolve(n).status === 'missing')) return;
-    if (ata.models.length && Date.now() - ata.at < 60000) return;
+    const need = watch.some(n => resolve(n).status === 'missing');
+    if (ata.models.length ? Date.now() - ata.at < (need ? 60000 : 300000) : (!need && Date.now() - ata.tried < 300000)) return;
     await loadAtaOnce();
   }
   function ataOf(name) {
@@ -1983,6 +2008,10 @@ const Score = (() => {
   function wake() { if (mode === 'fallback' || busy) return; if (!lastTry || (interval > 0 && Date.now() - lastTry > interval * 60000)) refresh(); }
   $('#scAdd').onclick = add;
   $('#scInput').addEventListener('input', preview);
+  $('#scInput').addEventListener('focus', () => {
+    if (ata.models.length || Date.now() - ata.tried < 30000) return;
+    loadAtaOnce().then(() => { paint(); preview(); if (!ata.models.length && ata.err && !clean($('#scInput').value)) hint(ata.err, 'warn'); });
+  });
   $('#scInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } });
   $('#scRefresh').onclick = () => refresh(true);
   $('#scRetry').onclick = () => { mode = 'idle'; lastTry = 0; retryAt = 0; refresh(); };
