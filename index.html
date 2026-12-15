@@ -318,6 +318,9 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <label class="btn dark block" for="ieFile"><i data-ic="plus"></i>이미지 등록</label>
           <input id="ieFile" type="file" accept="image/*" multiple hidden>
         </div>
+        <div class="sec" id="ieCur" hidden>
+          <ul class="mg-list" id="ieCurList" style="margin:0"></ul>
+        </div>
         <div class="sec">
           <div class="seg" id="ieTools">
             <button data-v="resize" class="on">크기</button><button data-v="crop">자르기</button><button data-v="merge">이어 붙이기</button><button data-v="bg">배경</button>
@@ -954,7 +957,7 @@ const IE = (() => {
   const view = $('#ieCanvas'), vctx = view.getContext('2d'), stage = $('#ieStage');
   const selBox = $('#ieSel'), shade = $('#ieShade'), hole = $('#ieHole');
   let work = null, original = null, history = [], sel = null, ratio = 0, drag = null, picking = false, preview = null;
-  let mergeItems = [];
+  let mergeItems = [], mergeLive = false, fromTab = false;
 
   const tools = seg('ieTools', v => setTool(v));
   const tool = () => tools.value;
@@ -970,11 +973,12 @@ const IE = (() => {
 
   let prevTool = 'resize';
   function setTool(t) {
-    if (prevTool === 'merge' && t !== 'merge') leaveMerge();   // 이어붙이기에서 나갈 때, 보던 결과를 작업 이미지로 가져가요
+    if (prevTool === 'merge' && t !== 'merge') commitMerge();   // 이어붙이기에서 나갈 때, 보던 결과를 작업 이미지로 가져가요
     prevTool = t;
     tools.set(t); $$('#p-image .tool').forEach(x => { x.hidden = x.dataset.tool !== t; });
     picking = false;
     if (t === 'crop' && work && !sel) { sel = maxRect(); clampSel(); syncCrop(); }
+    fromTab = true;   // 탭을 바꾸는 것만으로는 이어붙이기 미리보기를 다시 켜지 않아요
     updatePreview();
   }
   function cursor() { view.style.cursor = picking ? 'crosshair' : tool() === 'crop' ? 'crosshair' : (tool() === 'bg' && bgMode.value === 'click') ? 'cell' : 'default'; }
@@ -986,10 +990,33 @@ const IE = (() => {
     else $('#ieSize').textContent = '';
     if (has) { $('#rsW').value = work.width; $('#rsH').value = work.height; }
     $('#rsOrig').textContent = original ? `원본 ${original.width}×${original.height}` : '';
-    $('#ieUndo').disabled = !history.length; $('#ieReset').disabled = !original || !history.length; $('#ieClear').disabled = !has;
+    drawCur(); $('#ieUndo').disabled = !history.length; $('#ieReset').disabled = !original || !history.length; $('#ieClear').disabled = !has;
     ['ieSave', 'ieCopy', 'rsApply', 'crApply', 'crAll', 'bgRun', 'bgFill', 'mgAddWork'].forEach(id => { $('#' + id).disabled = !has; });
     if (has) { if (!sel && tool() === 'crop') sel = maxRect(); if (sel) clampSel(); } else sel = null;
     syncCrop(); drawSel(); cursor();
+  }
+  let curFor = null;
+  function drawCur() {   // 왼쪽 '작업 이미지' 카드 (✕로 빼기) · 탭을 바꿔도 유지돼요
+    const box = $('#ieCur'); box.hidden = !work || !!preview;
+    if (box.hidden) { curFor = null; return; }
+    if (curFor === work) return; curFor = work;
+    const li = el('li', 'mg-item');
+    li.append(thumb(work), el('span', 'mg-name', `작업 이미지 · ${work.width} × ${work.height}`));
+    const x = el('button', 'icon-btn', '✕'); x.type = 'button'; x.title = '이미지 빼기'; x.onclick = removeWork;
+    li.append(x); $('#ieCurList').replaceChildren(li);
+  }
+  function removeWork() {
+    if (!work) return;
+    history.push(work); if (history.length > 20) history.shift();
+    work = null; sel = null; preview = null; mergeItems = []; drawMerge(); mergeLive = false; render();
+    say('이미지를 뺐어요 · 되돌리기로 다시 가져올 수 있어요');
+  }
+  function commitMerge() {   // 이어붙이기에서 나갈 때: 보던 결과를 작업 이미지로 가져가요 (목록은 그대로 둬요)
+    if (!mergeItems.length || !preview || !mergeLive) return;
+    const c = clone(preview); sel = null;
+    if (work) setWork(c); else open(c);
+    mergeLive = false;
+    say(`이어 붙인 이미지(${c.width} × ${c.height}px)를 작업 이미지로 가져왔어요 · 이어 붙이기 목록은 그대로 남아 있어요`);
   }
   function setWork(c, record = true) { if (record && work) { history.push(work); if (history.length > 20) history.shift(); } work = c; preview = null; render(); }
   function open(c) { original = clone(c); history = []; work = c; sel = null; preview = null; render(); }
@@ -1250,7 +1277,9 @@ const IE = (() => {
   // 이미지를 넣거나 설정을 바꿀 때마다 오른쪽 미리보기에 합친 모습을 바로 보여줘요
   function updatePreview() {
     let p = null;
-    if (tool() === 'merge' && mergeItems.length) {
+    if (fromTab) fromTab = false; else mergeLive = true;
+    if (!work) mergeLive = true;
+    if (tool() === 'merge' && mergeItems.length && mergeLive) {
       if (mergeItems.length === 1) p = flipOf(mergeItems[0]);
       else { const r = buildMerge(); if (r.error) say(r.error, true); else p = r.out; }
     }
@@ -1263,6 +1292,7 @@ const IE = (() => {
     const r = buildMerge(); if (r.error) return say(r.error, true);
     sel = null;
     if (work) setWork(r.out); else open(r.out);
+    mergeLive = false;
     say(`${r.n}장을 ${r.W} × ${r.H}px로 합쳤어요`);
   };
 
