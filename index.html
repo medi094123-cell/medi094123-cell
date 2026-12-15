@@ -145,7 +145,10 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .mg-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line)}
 .mg-item:last-child{border-bottom:0}
 .mg-item canvas{flex-shrink:0;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/8px 8px}
-.mg-name{flex:1;min-width:0;font-size:12px}
+.mg-name{flex:1;min-width:0;overflow:hidden;font-size:12px;white-space:nowrap;text-overflow:ellipsis}
+.mg-item{gap:4px}
+.mg-item .icon-btn{flex-shrink:0;width:25px}
+.icon-btn.on{border-color:var(--ink);background:var(--ink);color:#fff}
 .mg-empty{padding:14px;text-align:center;font-size:12px;color:var(--muted)}
 
 /* 색상 선택 */
@@ -965,7 +968,10 @@ const IE = (() => {
   $('#bgHint').textContent = BG_HINT.auto;
   pair('bgTolR', 'bgTol');
 
+  let prevTool = 'resize';
   function setTool(t) {
+    if (prevTool === 'merge' && t !== 'merge') leaveMerge();   // 이어붙이기에서 나갈 때, 보던 결과를 작업 이미지로 가져가요
+    prevTool = t;
     tools.set(t); $$('#p-image .tool').forEach(x => { x.hidden = x.dataset.tool !== t; });
     picking = false;
     if (t === 'crop' && work && !sel) { sel = maxRect(); clampSel(); syncCrop(); }
@@ -1175,6 +1181,20 @@ const IE = (() => {
   };
 
   /* 이어 붙이기 */
+  const flipOf = it => {   // 사진마다 좌우·상하 반전 적용
+    if (!it.fx && !it.fy) return it.c;
+    const o = mk(it.c.width, it.c.height), x = o.getContext('2d');
+    x.translate(it.fx ? o.width : 0, it.fy ? o.height : 0); x.scale(it.fx ? -1 : 1, it.fy ? -1 : 1); x.drawImage(it.c, 0, 0);
+    return o;
+  };
+  function leaveMerge() {
+    if (!mergeItems.length || !preview) return;
+    if (mergeItems.length === 1 && work) return;
+    const c = clone(preview); sel = null;
+    if (work) setWork(c); else open(c);
+    mergeItems = []; drawMerge();
+    say(`이어 붙인 이미지(${c.width} × ${c.height}px)를 작업 이미지로 가져왔어요 · 되돌리기로 이전 상태로 갈 수 있어요`);
+  }
   function thumb(c) { const t = mk(40, 40), x = t.getContext('2d'), k = Math.min(40 / c.width, 40 / c.height), w = c.width * k, h = c.height * k; x.drawImage(c, (40 - w) / 2, (40 - h) / 2, w, h); return t; }
   const mg = {
     dir: seg('mgDir', v => { const labels = v === 'h' ? ['상단', '중앙', '하단'] : ['왼쪽', '가운데', '오른쪽']; $$('#mgAlign button').forEach((b, i) => { b.textContent = labels[i]; }); updatePreview(); }),
@@ -1186,8 +1206,8 @@ const IE = (() => {
     const ul = $('#mgList');
     ul.replaceChildren(...mergeItems.map((it, i) => {
       const li = el('li', 'mg-item'); li.dataset.i = i;
-      li.append(it.t, el('span', 'mg-name', `${i + 1}. ${it.c.width} × ${it.c.height}`));
-      li.insertAdjacentHTML('beforeend', '<button class="icon-btn" data-act="up" title="앞으로">↑</button><button class="icon-btn" data-act="down" title="뒤로">↓</button><button class="icon-btn" data-act="del" title="빼기">✕</button>');
+      li.append(thumb(flipOf(it)), el('span', 'mg-name', `${i + 1}. ${it.c.width} × ${it.c.height}`));
+      li.insertAdjacentHTML('beforeend', '<button class="icon-btn' + (it.fx ? ' on' : '') + '" data-act="fx" title="좌우 반전">↔</button><button class="icon-btn' + (it.fy ? ' on' : '') + '" data-act="fy" title="상하 반전">↕</button><button class="icon-btn" data-act="up" title="앞으로">↑</button><button class="icon-btn" data-act="down" title="뒤로">↓</button><button class="icon-btn" data-act="del" title="빼기">✕</button>');
       return li;
     }));
     if (!mergeItems.length) ul.append(el('li', 'mg-empty', '두 장 이상 넣으면 합칠 수 있어요'));
@@ -1198,6 +1218,8 @@ const IE = (() => {
     if (a === 'up' && i > 0) [mergeItems[i - 1], mergeItems[i]] = [mergeItems[i], mergeItems[i - 1]];
     if (a === 'down' && i < mergeItems.length - 1) [mergeItems[i + 1], mergeItems[i]] = [mergeItems[i], mergeItems[i + 1]];
     if (a === 'del') mergeItems.splice(i, 1);
+    if (a === 'fx') mergeItems[i].fx = !mergeItems[i].fx;
+    if (a === 'fy') mergeItems[i].fy = !mergeItems[i].fy;
     drawMerge();
   });
   $('#mgFile').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; for (const file of f) { try { const c = canvasOf(await fileToImage(file)); mergeItems.push({ c, t: thumb(c) }); } catch (err) { say(err.message, true); } } drawMerge(); };
@@ -1218,7 +1240,7 @@ const IE = (() => {
     if (bg !== 'none') { x.fillStyle = bg === 'white' ? '#fff' : bg === 'black' ? '#000' : $('#mgColor').value; x.fillRect(0, 0, W, H); }
     let off = 0;
     mergeItems.forEach((it, i) => {
-      const s = sizes[i], img = (s.w === it.c.width && s.h === it.c.height) ? it.c : resizeCanvas(it.c, s.w, s.h);
+      const s = sizes[i], src = flipOf(it), img = (s.w === src.width && s.h === src.height) ? src : resizeCanvas(src, s.w, s.h);
       const cross = horiz ? H - s.h : W - s.w, al = mg.align.value;
       const pos = fit ? 0 : al === 'start' ? 0 : al === 'end' ? cross : Math.round(cross / 2);
       if (horiz) { x.drawImage(img, off, pos); off += s.w + gap; } else { x.drawImage(img, pos, off); off += s.h + gap; }
@@ -1229,7 +1251,7 @@ const IE = (() => {
   function updatePreview() {
     let p = null;
     if (tool() === 'merge' && mergeItems.length) {
-      if (mergeItems.length === 1) p = mergeItems[0].c;
+      if (mergeItems.length === 1) p = flipOf(mergeItems[0]);
       else { const r = buildMerge(); if (r.error) say(r.error, true); else p = r.out; }
     }
     preview = p; render();
