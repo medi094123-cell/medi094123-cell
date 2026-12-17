@@ -702,7 +702,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
   <header class="bar"><p class="msg"><span class="sq"></span><span>공유받은 OOC 보관소</span></p></header>
   <div class="vault-top"><div class="search"><i data-ic="search"></i><input id="svQ" placeholder="검색"></div><p class="hint" id="svInfo"></p></div>
   <div class="cards" id="svCards"></div>
-  <p class="hint center sh-note">이 링크로는 공유된 글만 볼 수 있어요. 글 내용은 링크 안에 담겨 있고 서버에 저장되지 않아요.</p>
+  <p class="hint center sh-note">공유된 글만 볼 수 있어요. 실시간 공유 링크는 보관소 변경 내용이 자동 반영돼요.</p>
 </div>
 
 <!-- 모달 -->
@@ -845,6 +845,60 @@ const Modal = {
 $('#mdClose').onclick = Modal.close;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') Modal.close(); });
 
+/* 실시간 공유 설정: Supabase 프로젝트를 만든 뒤 아래 두 값을 입력하세요. anon/publishable key만 사용하고 service_role 키는 절대 넣지 마세요. */
+const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
+const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY';
+const LIVE_SHARE_IDS_KEY = 'ooc-live-share-ids';
+const LIVE_OWNER_KEY = 'ooc-live-owner-key';
+const liveSharesConfigured = () => /^https:\/\/[\w-]+\.supabase\.co$/.test(SUPABASE_URL) && SUPABASE_ANON_KEY.startsWith('eyJ') || (/^https:\/\/[\w-]+\.supabase\.co$/.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 20);
+function liveOwnerKey() {
+  let k = localStorage.getItem(LIVE_OWNER_KEY);
+  if (!k) { k = crypto.randomUUID(); localStorage.setItem(LIVE_OWNER_KEY, k); }
+  return k;
+}
+function liveShareIds() { try { return JSON.parse(localStorage.getItem(LIVE_SHARE_IDS_KEY) || '[]').filter(x => typeof x === 'string'); } catch { return []; } }
+function saveLiveShareIds(ids) { localStorage.setItem(LIVE_SHARE_IDS_KEY, JSON.stringify([...new Set(ids)])); }
+async function supabaseRpc(name, args) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  if (!r.ok) throw new Error(`Supabase 오류 (${r.status})`);
+  return r.json();
+}
+async function liveSharePayload(items) {
+  const pub = items.filter(i => visOf(i) === 'public' && i.text?.trim());
+  const lock = items.filter(i => visOf(i) === 'pw' && i.pw && i.text?.trim());
+  return [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
+    ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
+}
+let liveSyncTimer = null;
+function scheduleLiveShareSync(items) {
+  if (!liveSharesConfigured() || !liveShareIds().length) return;
+  clearTimeout(liveSyncTimer);
+  liveSyncTimer = setTimeout(async () => {
+    try {
+      const payload = { i: await liveSharePayload(items) }, owner = liveOwnerKey();
+      for (const id of liveShareIds()) await supabaseRpc('update_ooc_share', { p_share_id: id, p_owner_key: owner, p_payload: payload });
+    } catch (e) { console.warn('실시간 공유 동기화 실패:', e); }
+  }, 700);
+}
+async function createLiveShare(items, single) {
+  if (!liveSharesConfigured()) return say('실시간 공유 설정이 필요해요. HTML의 Supabase URL과 공개 키를 먼저 입력해 주세요.', true);
+  const payload = await liveSharePayload(items);
+  if (!payload.i?.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 공개 또는 비밀번호로 바꿔 주세요', true);
+  try {
+    const id = await supabaseRpc('create_ooc_share', { p_owner_key: liveOwnerKey(), p_payload: { i: payload } });
+    saveLiveShareIds([...liveShareIds(), id]);
+    const url = location.href.split('#')[0] + '#r=' + id;
+    const copied = await copyText(url), box = el('div');
+    box.append(el('p', 'hint', '이 링크는 고정 주소예요. 이후 보관소에 공개 또는 비밀번호 공개로 저장·수정·삭제한 내용이 자동 반영돼요. 비공개 글은 공유되지 않아요.'));
+    const inp = el('input', 'input mt'); inp.readOnly = true; inp.value = url; inp.onfocus = () => inp.select(); box.append(inp);
+    const btns = [{ label: '미리보기', fn: () => window.open(url, '_blank', 'noopener') }];
+    if (navigator.share) btns.push({ label: '다른 앱으로 보내기', keep: true, fn: () => navigator.share({ title: 'OOC 보관소', url }).catch(() => {}) });
+    btns.push({ label: '링크 복사', cls: 'dark', keep: true, fn: async () => { await copyText(url); say('실시간 공유 링크를 복사했어요'); } });
+    Modal.open(single ? '실시간 공유 링크' : '실시간 보관소 공유 링크', box, btns);
+    say(copied ? '실시간 공유 링크를 복사했어요' : '링크를 직접 복사해 주세요');
+  } catch (e) { console.error(e); say('실시간 공유 링크를 만들지 못했어요. Supabase 설정과 SQL 실행 여부를 확인해 주세요.', true); }
+}
+
 /* 공유 링크 (내용을 압축해서 링크 # 뒤에 담음 → 서버 저장 없음) */
 function b64u(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function unb64u(str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; const s = atob(str), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
@@ -911,10 +965,11 @@ async function shareVault(items, single) {
   const lock = items.filter(i => visOf(i) === 'pw' && i.pw && i.text?.trim());
   const skip = items.length - pub.length - lock.length;
   if (!pub.length && !lock.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 "공개" 또는 "비밀번호"로 바꿔 주세요', true);
+  if (liveSharesConfigured() && !single) return createLiveShare(items, single);
   let list;
   try {
     list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
-      ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
+      ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
   } catch { return say('암호화에 실패했어요 · https 주소(또는 localhost)에서 열었는지 확인해 주세요', true); }
   const url = location.href.split('#')[0] + '#v=' + await packShare({ i: list });
   const copied = await copyText(url);
@@ -1764,7 +1819,7 @@ const Vault = (() => {
   let items = store.get('ooc-vault', []); if (!Array.isArray(items)) items = [];
   let tagCache = [];
   const st = { q: '', kind: 'all', tag: null, columns: store.get('vt-columns', 4), sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: normalizeFormat(store.get('vt-fmt', 'none')) };
-  const persist = () => { if (!store.set('ooc-vault', items)) say('저장 공간이 가득 찼어요 · 백업 후 오래된 글을 정리해 주세요', true); };
+  const persist = () => { if (!store.set('ooc-vault', items)) say('저장 공간이 가득 찼어요 · 백업 후 오래된 글을 정리해 주세요', true); else scheduleLiveShareSync(items); };
   const get = id => items.find(x => x.id === id);
   const sorters = { new: (a, b) => b.updated - a.updated, old: (a, b) => a.created - b.created, title: (a, b) => a.title.localeCompare(b.title, 'ko'), len: (a, b) => b.text.length - a.text.length };
   function upsert(d) {
@@ -2322,10 +2377,16 @@ const SV = (() => {
   return {
     async open(code) {
       try {
-        const d = await unpackShare(code); if (!Array.isArray(d?.i)) throw 0;
+        let d;
+        if (code.startsWith('remote:')) {
+          const id = code.slice(7);
+          if (!liveSharesConfigured()) throw new Error('Supabase 설정이 필요해요');
+          d = await supabaseRpc('get_ooc_share', { p_share_id: id });
+        } else d = await unpackShare(code);
+        if (!Array.isArray(d?.i)) throw 0;
         list = d.i.filter(x => x && typeof x.t === 'string' && (typeof x.x === 'string' || typeof x.e === 'string')).map(x => ({
           t: x.t.slice(0, 200), x: typeof x.x === 'string' ? x.x : null, e: typeof x.e === 'string' ? x.e : null, b: Array.isArray(x.b) ? x.b.map(b => ({ text: String(b.text || ''), note: String(b.note || '') })) : [],
-          g: Array.isArray(x.g) ? x.g.map(String).slice(0, 20) : [], n: !!x.n }));
+          g: Array.isArray(x.g) ? x.g.map(String).slice(0, 20) : [], n: !!x.n, s: !!x.s }));
         document.title = '공유받은 OOC 보관소'; $('#svInfo').textContent = `글 ${list.length}개 · 비밀번호가 필요한 글은 눌러서 비밀번호를 입력하세요`;
       } catch { list = []; }
       render();
@@ -2346,8 +2407,9 @@ function showTab(name) {
 $$('.tab').forEach(t => { t.onclick = () => showTab(t.dataset.tab); });
 function route() {
   const h = location.hash;
-  $('#sharedVault').hidden = !h.startsWith('#v=');
+  $('#sharedVault').hidden = !(h.startsWith('#v=') || h.startsWith('#r='));
   if (h.startsWith('#v=')) { $('#app').hidden = true; $('#shared').hidden = true; SV.open(h.slice(3)); window.scrollTo(0, 0); }
+  else if (h.startsWith('#r=')) { $('#app').hidden = true; $('#shared').hidden = true; SV.open('remote:' + h.slice(3)); window.scrollTo(0, 0); }
   else if (h.startsWith('#s=')) { $('#app').hidden = true; $('#shared').hidden = false; Shared.open(h.slice(3)); window.scrollTo(0, 0); }
   else { $('#shared').hidden = true; $('#app').hidden = false; document.title = TITLE; showTab(h.slice(1) || store.get('last-tab', 'image')); }
 }
