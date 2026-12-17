@@ -883,7 +883,7 @@ function scheduleLiveShareSync(items) {
 async function createLiveShare(items, single) {
   if (!liveSharesConfigured()) return say('실시간 공유 설정이 필요해요. HTML의 Supabase URL과 공개 키를 먼저 입력해 주세요.', true);
   const payload = await liveSharePayload(items);
-  if (!payload.i?.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 공개 또는 비밀번호로 바꿔 주세요', true);
+  if (!payload.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 공개 또는 비밀번호로 바꿔 주세요', true);
   try {
     const id = await supabaseRpc('create_ooc_short_share', { p_owner_key: liveOwnerKey(), p_payload: { i: payload } });
     saveLiveShareIds([...liveShareIds(), id]);
