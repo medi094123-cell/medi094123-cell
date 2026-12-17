@@ -866,9 +866,8 @@ async function supabaseRpc(name, args) {
 async function liveSharePayload(items) {
   const pub = items.filter(i => visOf(i) === 'public' && i.text?.trim());
   const lock = items.filter(i => visOf(i) === 'pw' && i.pw && i.text?.trim());
-  const list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
+  return [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
     ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
-  return { i: list, c: Number(store.get('vt-columns', 3)) === 4 ? 4 : 3 };
 }
 let liveSyncTimer = null;
 function scheduleLiveShareSync(items) {
@@ -876,7 +875,7 @@ function scheduleLiveShareSync(items) {
   clearTimeout(liveSyncTimer);
   liveSyncTimer = setTimeout(async () => {
     try {
-      const payload = await liveSharePayload(items), owner = liveOwnerKey();
+      const payload = { i: await liveSharePayload(items) }, owner = liveOwnerKey();
       for (const id of liveShareIds()) await supabaseRpc('update_ooc_short_share', { p_share_code: id, p_owner_key: owner, p_payload: payload });
     } catch (e) { console.warn('실시간 공유 동기화 실패:', e); }
   }, 700);
@@ -884,9 +883,9 @@ function scheduleLiveShareSync(items) {
 async function createLiveShare(items, single) {
   if (!liveSharesConfigured()) return say('실시간 공유 설정이 필요해요. HTML의 Supabase URL과 공개 키를 먼저 입력해 주세요.', true);
   const payload = await liveSharePayload(items);
-  if (!payload.i.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 공개 또는 비밀번호로 바꿔 주세요', true);
+  if (!payload.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 공개 또는 비밀번호로 바꿔 주세요', true);
   try {
-    const id = await supabaseRpc('create_ooc_short_share', { p_owner_key: liveOwnerKey(), p_payload: payload });
+    const id = await supabaseRpc('create_ooc_short_share', { p_owner_key: liveOwnerKey(), p_payload: { i: payload } });
     saveLiveShareIds([...liveShareIds(), id]);
     const url = location.href.split('#')[0] + '#r=' + id;
     const copied = await copyText(url), box = el('div');
@@ -972,7 +971,7 @@ async function shareVault(items, single) {
     list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
       ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
   } catch { return say('암호화에 실패했어요 · https 주소(또는 localhost)에서 열었는지 확인해 주세요', true); }
-  const url = location.href.split('#')[0] + '#v=' + await packShare({ i: list, c: Number(store.get('vt-columns', 3)) === 4 ? 4 : 3 });
+  const url = location.href.split('#')[0] + '#v=' + await packShare({ i: list });
   const copied = await copyText(url);
   const box = el('div');
   box.append(el('p', 'hint', `공개 ${pub.length}개 · 비밀번호 ${lock.length}개를 담았어요` + (skip ? ` · 비공개이거나 비밀번호가 비어 있어 제외된 글 ${skip}개` : '') + '. 링크를 받은 사람은 이 글들만 볼 수 있고, 비밀번호 글은 비밀번호를 알아야 열려요.'));
@@ -1819,7 +1818,7 @@ const OOC = (() => {
 const Vault = (() => {
   let items = store.get('ooc-vault', []); if (!Array.isArray(items)) items = [];
   let tagCache = [];
-  const st = { q: '', kind: 'all', tag: null, columns: store.get('vt-columns', 3), sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: normalizeFormat(store.get('vt-fmt', 'none')) };
+  const st = { q: '', kind: 'all', tag: null, columns: store.get('vt-columns', 4), sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: normalizeFormat(store.get('vt-fmt', 'none')) };
   const persist = () => { if (!store.set('ooc-vault', items)) say('저장 공간이 가득 찼어요 · 백업 후 오래된 글을 정리해 주세요', true); else scheduleLiveShareSync(items); };
   const get = id => items.find(x => x.id === id);
   const sorters = { new: (a, b) => b.updated - a.updated, old: (a, b) => a.created - b.created, title: (a, b) => a.title.localeCompare(b.title, 'ko'), len: (a, b) => b.text.length - a.text.length };
@@ -1902,7 +1901,7 @@ const Vault = (() => {
   $('#vtTags').addEventListener('click', e => { const b = e.target.closest('[data-tag]'); if (!b) return; const t = b.dataset.tag || null; st.tag = st.tag === t ? null : t; render(); });
   $$('input[name=vtSort]').forEach(r => { r.checked = r.value === st.sort; r.onchange = () => { st.sort = r.value; store.set('vt-sort', st.sort); render(); }; });
   $('#vtCards').classList.toggle('cols-3', +st.columns === 3); $('#vtCards').classList.toggle('cols-4', +st.columns !== 3);
-  seg('vtColumns', v => { st.columns = +v; store.set('vt-columns', st.columns); $('#vtCards').classList.toggle('cols-3', st.columns === 3); $('#vtCards').classList.toggle('cols-4', st.columns !== 3); scheduleLiveShareSync(items); });
+  seg('vtColumns', v => { st.columns = +v; store.set('vt-columns', st.columns); $('#vtCards').classList.toggle('cols-3', st.columns === 3); $('#vtCards').classList.toggle('cols-4', st.columns !== 3); });
   $$('#vtColumns button').forEach(b => b.classList.toggle('on', +b.dataset.v === +st.columns));
   $('#vtVeil').checked = st.veil; $('#vtVeil').onchange = e => { st.veil = e.target.checked; store.set('vt-veil', st.veil); render(); };
   document.addEventListener('click', e => { if (!$('#vtDD').contains(e.target)) $('#vtDD').open = false; });
@@ -2340,11 +2339,9 @@ const Shared = (() => {
 
 /* ================= 공유받은 보관소 ================= */
 const SV = (() => {
-  let list = [], q = '', columns = 3;
+  let list = [], q = '';
   const box = $('#svCards');
   function render() {
-    box.classList.toggle('cols-3', columns === 3);
-    box.classList.toggle('cols-4', columns === 4);
     const s = q.trim().toLowerCase();
     const shown = list.filter(it => !s || (it.t + ' ' + it.g.join(' ') + ' ' + (it.x || '')).toLowerCase().includes(s));
     if (!shown.length) return box.replaceChildren(el('div', 'v-empty', list.length ? '검색 결과가 없어요' : '링크를 열 수 없어요 · 링크가 잘렸거나 손상된 것 같아요. 보낸 사람에게 다시 받아 주세요.'));
@@ -2387,7 +2384,6 @@ const SV = (() => {
           d = await supabaseRpc('get_ooc_short_share', { p_share_code: id });
         } else d = await unpackShare(code);
         if (!Array.isArray(d?.i)) throw 0;
-        columns = Number(d.c) === 4 ? 4 : 3;
         list = d.i.filter(x => x && typeof x.t === 'string' && (typeof x.x === 'string' || typeof x.e === 'string')).map(x => ({
           t: x.t.slice(0, 200), x: typeof x.x === 'string' ? x.x : null, e: typeof x.e === 'string' ? x.e : null, b: Array.isArray(x.b) ? x.b.map(b => ({ text: String(b.text || ''), note: String(b.note || '') })) : [],
           g: Array.isArray(x.g) ? x.g.map(String).slice(0, 20) : [], n: !!x.n, s: !!x.s }));
