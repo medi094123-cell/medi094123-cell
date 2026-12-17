@@ -846,8 +846,8 @@ $('#mdClose').onclick = Modal.close;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') Modal.close(); });
 
 /* 실시간 공유 설정: Supabase 프로젝트를 만든 뒤 아래 두 값을 입력하세요. anon/publishable key만 사용하고 service_role 키는 절대 넣지 마세요. */
-const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY';
+const SUPABASE_URL = 'https://idfhyjgbxocvwpswterc.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_RF99xoX9zf1dxde1t5QsEg_j_aBQrbX';
 const LIVE_SHARE_IDS_KEY = 'ooc-live-share-ids';
 const LIVE_OWNER_KEY = 'ooc-live-owner-key';
 const liveSharesConfigured = () => /^https:\/\/[\w-]+\.supabase\.co$/.test(SUPABASE_URL) && SUPABASE_ANON_KEY.startsWith('eyJ') || (/^https:\/\/[\w-]+\.supabase\.co$/.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 20);
@@ -876,7 +876,7 @@ function scheduleLiveShareSync(items) {
   liveSyncTimer = setTimeout(async () => {
     try {
       const payload = { i: await liveSharePayload(items) }, owner = liveOwnerKey();
-      for (const id of liveShareIds()) await supabaseRpc('update_ooc_share', { p_share_id: id, p_owner_key: owner, p_payload: payload });
+      for (const id of liveShareIds()) await supabaseRpc('update_ooc_short_share', { p_share_code: id, p_owner_key: owner, p_payload: payload });
     } catch (e) { console.warn('실시간 공유 동기화 실패:', e); }
   }, 700);
 }
@@ -885,7 +885,7 @@ async function createLiveShare(items, single) {
   const payload = await liveSharePayload(items);
   if (!payload.i?.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 공개 또는 비밀번호로 바꿔 주세요', true);
   try {
-    const id = await supabaseRpc('create_ooc_share', { p_owner_key: liveOwnerKey(), p_payload: { i: payload } });
+    const id = await supabaseRpc('create_ooc_short_share', { p_owner_key: liveOwnerKey(), p_payload: { i: payload } });
     saveLiveShareIds([...liveShareIds(), id]);
     const url = location.href.split('#')[0] + '#r=' + id;
     const copied = await copyText(url), box = el('div');
@@ -2381,7 +2381,7 @@ const SV = (() => {
         if (code.startsWith('remote:')) {
           const id = code.slice(7);
           if (!liveSharesConfigured()) throw new Error('Supabase 설정이 필요해요');
-          d = await supabaseRpc('get_ooc_share', { p_share_id: id });
+          d = await supabaseRpc('get_ooc_short_share', { p_share_code: id });
         } else d = await unpackShare(code);
         if (!Array.isArray(d?.i)) throw 0;
         list = d.i.filter(x => x && typeof x.t === 'string' && (typeof x.x === 'string' || typeof x.e === 'string')).map(x => ({
