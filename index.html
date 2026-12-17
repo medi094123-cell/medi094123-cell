@@ -202,7 +202,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .dd>summary{list-style:none}.dd>summary::-webkit-details-marker{display:none}
 .dd-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;min-width:220px;padding:10px 12px;border:1px solid var(--ink);background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.08)}
 .dd-h{display:block;margin:4px 0;font-size:11px;font-weight:800;color:var(--muted)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;padding:16px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px}.cards.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.cards.cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .card{display:flex;flex-direction:column;height:192px;min-width:0;padding:12px 14px;border:1px solid var(--line2);background:#fff;cursor:pointer;transition:border-color .15s}
 .card:hover{border-color:var(--ink)}
 .card-top{display:flex;align-items:center;gap:2px;margin-bottom:6px}
@@ -535,6 +535,9 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
             <button class="chip" data-ins="(OOC: ">OOC 열기</button><button class="chip" data-ins=")">OOC 닫기</button>
           </div>
           <textarea class="textarea mt" id="oocText" rows="17" placeholder="OOC 내용을 적어 주세요."></textarea>
+          <input class="input mt" id="oocMemo" placeholder="메모 (선택 · 비워 두면 표시되지 않아요)">
+          <div class="row between mt"><b style="font-size:13px">추가 OOC</b><button class="btn sm" type="button" id="oocAddBlock">＋ 추가</button></div>
+          <div id="oocExtraBlocks"></div>
           <div class="row between mt"><small id="oocCount">0자</small><small class="muted">자동 임시 저장 중 · 창을 닫아도 남아 있어요</small></div>
         </div>
         <div class="sec">
@@ -542,6 +545,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <input class="input" id="oocTags" placeholder="예: 일상, 개그">
           <div class="chips mt" id="oocTagPick" hidden></div>
           <label class="check mt"><input type="checkbox" id="oocNsfw"> 🔞 성인 내용 (목록에서 가림)</label>
+          <label class="check"><input type="checkbox" id="oocSpoiler"> 스포일러 (목록에서 가림)</label>
           <div class="lbl-row mt">공개 범위 <small>보관소 공유 링크에 적용돼요</small></div>
           <div id="oocVisBox"></div>
         </div>
@@ -592,10 +596,12 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
             <label class="check"><input type="radio" name="vtSort" value="title"> 제목순</label>
             <label class="check"><input type="radio" name="vtSort" value="len"> 긴 글 순</label>
             <span class="dd-h">보기</span>
-            <label class="check"><input type="checkbox" id="vtVeil"> 🔞 글은 목록에서 가리기</label>
+            <label class="check"><input type="checkbox" id="vtVeil"> 🔞 성인·스포일러 글은 목록에서 가리기</label>
+            <span class="dd-h">한 줄에 표시할 카드 수</span>
+            <div class="seg sm" id="vtColumns"><button type="button" data-v="3">3개</button><button type="button" data-v="4">4개</button></div>
           </div>
         </details>
-        <div class="seg sm" id="vtKind"><button data-v="all" class="on">전체</button><button data-v="normal">일반</button><button data-v="nsfw">🔞</button></div>
+        <div class="seg sm" id="vtKind"><button data-v="all" class="on">전체</button><button data-v="normal">일반</button><button data-v="nsfw">🔞</button><button data-v="spoiler">스포일러</button></div>
         <span class="vline"></span>
         <div class="chips" id="vtTags"></div>
       </div>
@@ -856,7 +862,7 @@ async function unpackShare(code) {
 async function shareItem(item) {
   if (!item.text?.trim()) return say('공유할 내용이 없어요', true);
   if (item.vis === 'pw' && item.pw) return shareVault([item], true);
-  const code = await packShare({ t: item.title || '', x: item.text, g: item.tags || [], n: !!item.nsfw });
+  const code = await packShare({ t: item.title || '', x: item.text, b: item.blocks || [], g: item.tags || [], n: !!item.nsfw, s: !!item.spoiler });
   const url = location.href.split('#')[0] + '#s=' + code;
   const copied = await copyText(url);
   const box = el('div');
@@ -907,8 +913,8 @@ async function shareVault(items, single) {
   if (!pub.length && !lock.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 "공개" 또는 "비밀번호"로 바꿔 주세요', true);
   let list;
   try {
-    list = [...pub.map(i => ({ t: i.title, x: i.text, g: i.tags || [], n: !!i.nsfw })),
-      ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), g: i.tags || [], n: !!i.nsfw })))];
+    list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
+      ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
   } catch { return say('암호화에 실패했어요 · https 주소(또는 localhost)에서 열었는지 확인해 주세요', true); }
   const url = location.href.split('#')[0] + '#v=' + await packShare({ i: list });
   const copied = await copyText(url);
@@ -1652,17 +1658,20 @@ const FR = (() => {
 })();
 
 const OOC = (() => {
-  const ta = $('#oocText'), title = $('#oocTitle'), tags = $('#oocTags'), nsfw = $('#oocNsfw'), pick = $('#oocTagPick');
+  const ta = $('#oocText'), title = $('#oocTitle'), tags = $('#oocTags'), nsfw = $('#oocNsfw'), spoiler = $('#oocSpoiler'), memo = $('#oocMemo'), extras = $('#oocExtraBlocks'), pick = $('#oocTagPick');
   const visBox = visPicker($('#oocVisBox'));
   let editingId = null;
   let conversionStack = [];
   let applyingConversion = false;
-  const draft = () => ({ title: title.value, text: ta.value, tags: tags.value, nsfw: nsfw.checked, editingId, ...visBox.get() });
+  const getBlocks = () => [{ text: ta.value, note: memo.value }, ...$$('.ooc-extra', extras).map(x => ({ text: $('.ooc-extra-text', x).value, note: $('.ooc-extra-note', x).value }))].filter(x => x.text.trim() || x.note.trim());
+  const combinedText = () => getBlocks().map(x => x.text).filter(Boolean).join('\n\n');
+  const addBlock = (data = {}) => { const wrap = el('div', 'sec ooc-extra'); wrap.style.border = '1px solid var(--line2)'; wrap.style.marginTop = '10px'; wrap.style.padding = '12px'; const head = el('div', 'row between'); head.append(el('b', '', '추가 OOC')); const del = el('button', 'btn sm ghost', '삭제'); del.type = 'button'; del.onclick = () => { wrap.remove(); saveDraft(); refresh(); }; head.append(del); const text = el('textarea', 'textarea ooc-extra-text'); text.rows = 8; text.placeholder = '추가 OOC 내용을 적어 주세요.'; text.value = data.text || ''; const note = el('input', 'input mt ooc-extra-note'); note.placeholder = '메모 (선택)'; note.value = data.note || ''; [text, note].forEach(x => x.addEventListener('input', () => { saveDraft(); refresh(); })); wrap.append(head, text, note); extras.append(wrap); };
+  const draft = () => ({ title: title.value, text: combinedText(), blocks: getBlocks(), tags: tags.value, nsfw: nsfw.checked, spoiler: spoiler.checked, editingId, ...visBox.get() });
   const saveDraft = debounce(() => store.set('ooc-draft', draft()), 400);
   $('#oocVisBox').addEventListener('vischange', saveDraft);
-  function load(d) { conversionStack = []; syncConversionButtons(); title.value = d.title || ''; ta.value = d.text || ''; tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; editingId = d.editingId || null; visBox.set(d); refresh(); renderTagPick(); saveDraft(); }
+  function load(d) { conversionStack = []; syncConversionButtons(); title.value = d.title || ''; const blocks = Array.isArray(d.blocks) && d.blocks.length ? d.blocks : [{ text: d.text || '', note: d.note || '' }]; ta.value = blocks[0]?.text || ''; memo.value = blocks[0]?.note || ''; extras.replaceChildren(); blocks.slice(1).forEach(addBlock); tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; spoiler.checked = !!d.spoiler; editingId = d.editingId || null; visBox.set(d); refresh(); renderTagPick(); saveDraft(); }
   function refresh() {
-    $('#oocCount').textContent = ta.value.length.toLocaleString() + '자';
+    $('#oocCount').textContent = combinedText().length.toLocaleString() + '자';
     const it = editingId && Vault.get(editingId); if (editingId && !it) editingId = null;
     $('#oocMode').textContent = it ? `편집 중 · ${it.title}` : '새 글'; FR.recount();
   }
@@ -1678,11 +1687,12 @@ const OOC = (() => {
     cur = cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t];
     tags.value = cur.join(', '); renderTagPick(); saveDraft();
   });
-  const isSaved = () => { const it = editingId && Vault.get(editingId); return !ta.value.trim() || (it && it.text === ta.value); };
+  const isSaved = () => { const it = editingId && Vault.get(editingId); return !combinedText().trim() || (it && it.text === combinedText()); };
   ta.addEventListener('input', () => { if (!applyingConversion) { conversionStack = []; syncConversionButtons(); } refresh(); saveDraft(); });
-  [title, tags].forEach(x => x.addEventListener('input', () => { refresh(); saveDraft(); }));
+  [title, tags, memo].forEach(x => x.addEventListener('input', () => { refresh(); saveDraft(); }));
+  $('#oocAddBlock').onclick = () => { addBlock(); saveDraft(); }; 
   tags.addEventListener('input', () => renderTagPick());
-  nsfw.addEventListener('change', saveDraft);
+  [nsfw, spoiler].forEach(x => x.addEventListener('change', saveDraft));
 
   $('#oocIns').addEventListener('click', e => { const b = e.target.closest('[data-ins]'); if (b) replaceRange(ta, ta.selectionStart, ta.selectionEnd, b.dataset.ins); });
   function syncConversionButtons() {
@@ -1727,13 +1737,13 @@ const OOC = (() => {
     syncConversionButtons(); refresh(); saveDraft();
     say(`${b.textContent.trim()} · ${n}곳을 바꿨어요 · 다시 누르면 되돌아가요`);
   });
-  $('#oocCopy').onclick = async () => { if (!ta.value) return say('복사할 내용이 없어요', true); await copyText(ta.value); say('OOC를 복사했어요'); };
-  $('#oocShare').onclick = () => shareItem({ title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked, ...visBox.get() });
+  $('#oocCopy').onclick = async () => { if (!combinedText()) return say('복사할 내용이 없어요', true); await copyText(combinedText()); say('OOC를 복사했어요'); };
+  $('#oocShare').onclick = () => shareItem({ title: title.value.trim() || firstLine(combinedText()), text: combinedText(), blocks: getBlocks(), tags: parseTags(tags.value), nsfw: nsfw.checked, spoiler: spoiler.checked, ...visBox.get() });
   $('#oocSave').onclick = () => {
-    if (!ta.value.trim()) return say('저장할 내용이 없어요', true);
+    if (!combinedText().trim()) return say('저장할 내용이 없어요', true);
     const was = editingId;
     const vz = visBox.get(); if (vz.vis === 'pw' && vz.pw.length < 4) return say('비밀번호는 4자 이상 입력해 주세요', true);
-    const it = Vault.upsert({ id: editingId, title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked, ...vz });
+    const it = Vault.upsert({ id: editingId, title: title.value.trim() || firstLine(combinedText()), text: combinedText(), blocks: getBlocks(), tags: parseTags(tags.value), nsfw: nsfw.checked, spoiler: spoiler.checked, ...vz });
     if (!it) return;
     editingId = it.id; title.value = it.title; refresh(); renderTagPick(); saveDraft();
     say(was ? '수정한 내용을 보관소에 저장했어요' : '보관소에 저장했어요');
@@ -1753,29 +1763,29 @@ const OOC = (() => {
 const Vault = (() => {
   let items = store.get('ooc-vault', []); if (!Array.isArray(items)) items = [];
   let tagCache = [];
-  const st = { q: '', kind: 'all', tag: null, sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: normalizeFormat(store.get('vt-fmt', 'none')) };
+  const st = { q: '', kind: 'all', tag: null, columns: store.get('vt-columns', 4), sort: store.get('vt-sort', 'new'), veil: store.get('vt-veil', true), fmt: normalizeFormat(store.get('vt-fmt', 'none')) };
   const persist = () => { if (!store.set('ooc-vault', items)) say('저장 공간이 가득 찼어요 · 백업 후 오래된 글을 정리해 주세요', true); };
   const get = id => items.find(x => x.id === id);
   const sorters = { new: (a, b) => b.updated - a.updated, old: (a, b) => a.created - b.created, title: (a, b) => a.title.localeCompare(b.title, 'ko'), len: (a, b) => b.text.length - a.text.length };
   function upsert(d) {
     const now = Date.now(); let it = d.id && get(d.id);
-    if (it) Object.assign(it, { title: d.title, text: d.text, tags: d.tags || [], nsfw: !!d.nsfw, vis: visOf(d), pw: d.pw || '', updated: now });
-    else { it = { id: uid(), title: d.title, text: d.text, tags: d.tags || [], nsfw: !!d.nsfw, vis: visOf(d), pw: d.pw || '', created: now, updated: now }; items.unshift(it); }
+    if (it) Object.assign(it, { title: d.title, text: d.text, blocks: Array.isArray(d.blocks) ? d.blocks : it.blocks, tags: d.tags || [], nsfw: !!d.nsfw, spoiler: !!d.spoiler, vis: visOf(d), pw: d.pw || '', updated: now });
+    else { it = { id: uid(), title: d.title, text: d.text, blocks: Array.isArray(d.blocks) ? d.blocks : [], tags: d.tags || [], nsfw: !!d.nsfw, spoiler: !!d.spoiler, vis: visOf(d), pw: d.pw || '', created: now, updated: now }; items.unshift(it); }
     persist(); render(); return it;
   }
   function remove(id) { items = items.filter(x => x.id !== id); persist(); render(); OOC.refresh(); say('삭제했어요'); }
   function filtered() {
     const q = st.q.trim().toLowerCase();
-    return items.filter(it => (st.kind === 'all' || (st.kind === 'nsfw') === it.nsfw) && (!st.tag || it.tags.includes(st.tag)) &&
+    return items.filter(it => (st.kind === 'all' || (st.kind === 'nsfw' && it.nsfw) || (st.kind === 'spoiler' && it.spoiler) || (st.kind === 'normal' && !it.nsfw && !it.spoiler)) && (!st.tag || it.tags.includes(st.tag)) &&
       (!q || (it.title + '\n' + it.text + '\n' + it.tags.join(' ')).toLowerCase().includes(q))).sort(sorters[st.sort] || sorters.new);
   }
   function card(it) {
-    const veiled = it.nsfw && st.veil;
+    const veiled = (it.nsfw || it.spoiler) && st.veil;
     return `<article class="card" data-id="${it.id}" tabindex="0">
       <div class="card-top"><span class="count">${it.text.length.toLocaleString()}자</span>
         <button class="icon-btn" data-act="copy" title="복사">${ic('copy')}</button></div>
-      <h3 class="card-title">${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}<span class="vis-badge ${visOf(it)}">${VIS[visOf(it)]}</span><span>${esc(it.title)}</span></h3>
-      ${veiled ? '<div class="veil"><b>19</b><span>성인 내용이 있어서 목록에선 가려 두었어요</span><span class="go">글에서 확인하기 →</span></div>' : `<div class="card-body">${hl(conv(it.text.slice(0, 400)))}</div>`}
+      <h3 class="card-title">${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${it.spoiler ? '<span class="tagchip">스포일러</span>' : ''}<span class="vis-badge ${visOf(it)}">${VIS[visOf(it)]}</span><span>${esc(it.title)}</span></h3>
+      ${veiled ? '<div class="veil"><b>!</b><span>성인 내용 또는 스포일러가 포함되어 있어요</span><span class="go">글에서 확인하기 →</span></div>' : `<div class="card-body">${hl(conv(it.text.slice(0, 400)))}</div>`}
       ${it.tags.length ? `<div class="card-tags">${it.tags.map(t => '#' + esc(t)).join(' ')}</div>` : ''}
     </article>`;
   }
@@ -1808,8 +1818,8 @@ const Vault = (() => {
   }
   function detail(it) {
     const body = el('div'), meta = el('div', 'md-meta');
-    meta.innerHTML = `<span class="vis-badge ${visOf(it)}">${VIS[visOf(it)]}</span>${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${it.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.text.length.toLocaleString()}자 · ${fmtDate(it.updated)}</span>`;
-    const txt = el('div', 'md-text'); txt.innerHTML = hl(conv(it.text)); body.append(meta, txt);
+    meta.innerHTML = `<span class="vis-badge ${visOf(it)}">${VIS[visOf(it)]}</span>${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${it.spoiler ? '<span class="tagchip">스포일러</span>' : ''}${it.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.text.length.toLocaleString()}자 · ${fmtDate(it.updated)}</span>`;
+    const txt = el('div', 'md-text'); if (Array.isArray(it.blocks) && it.blocks.length) { txt.innerHTML = it.blocks.map(b => `${b.text ? `<div>${hl(conv(b.text))}</div>` : ''}${b.note?.trim() ? `<p class=\"hint\">${esc(b.note)}</p>` : ''}`).join('<hr style=\"border:0;border-top:1px solid var(--line);margin:14px 0\">'); } else txt.innerHTML = hl(conv(it.text)); body.append(meta, txt);
     Modal.open(it.title, body, [
       { label: '삭제', cls: 'ghost', keep: true, fn: () => { if (confirm(`'${it.title}'을(를) 삭제할까요?`)) { Modal.close(); remove(it.id); } } },
       { label: '공개 설정', fn: () => visDialog(it) },
@@ -1835,6 +1845,9 @@ const Vault = (() => {
   seg('vtKind', v => { st.kind = v; render(); });
   $('#vtTags').addEventListener('click', e => { const b = e.target.closest('[data-tag]'); if (!b) return; const t = b.dataset.tag || null; st.tag = st.tag === t ? null : t; render(); });
   $$('input[name=vtSort]').forEach(r => { r.checked = r.value === st.sort; r.onchange = () => { st.sort = r.value; store.set('vt-sort', st.sort); render(); }; });
+  $('#vtCards').classList.toggle('cols-3', +st.columns === 3); $('#vtCards').classList.toggle('cols-4', +st.columns !== 3);
+  seg('vtColumns', v => { st.columns = +v; store.set('vt-columns', st.columns); $('#vtCards').classList.toggle('cols-3', st.columns === 3); $('#vtCards').classList.toggle('cols-4', st.columns !== 3); });
+  $$('#vtColumns button').forEach(b => b.classList.toggle('on', +b.dataset.v === +st.columns));
   $('#vtVeil').checked = st.veil; $('#vtVeil').onchange = e => { st.veil = e.target.checked; store.set('vt-veil', st.veil); render(); };
   document.addEventListener('click', e => { if (!$('#vtDD').contains(e.target)) $('#vtDD').open = false; });
   const fb = $('#vtFmt');
@@ -1853,7 +1866,7 @@ const Vault = (() => {
   });
   function sanitize(r) {
     if (!r || typeof r.text !== 'string') return null;
-    return { id: typeof r.id === 'string' && r.id ? r.id : uid(), title: String(r.title || firstLine(r.text)).slice(0, 200), text: r.text, tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean).slice(0, 20) : [], nsfw: !!r.nsfw, vis: visOf(r), pw: typeof r.pw === 'string' ? r.pw : '', created: +r.created || Date.now(), updated: +r.updated || +r.created || Date.now() };
+    return { id: typeof r.id === 'string' && r.id ? r.id : uid(), title: String(r.title || firstLine(r.text)).slice(0, 200), text: r.text, blocks: Array.isArray(r.blocks) ? r.blocks.map(b => ({ text: String(b.text || ''), note: String(b.note || '') })) : [], tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean).slice(0, 20) : [], nsfw: !!r.nsfw, spoiler: !!r.spoiler, vis: visOf(r), pw: typeof r.pw === 'string' ? r.pw : '', created: +r.created || Date.now(), updated: +r.updated || +r.created || Date.now() };
   }
   $('#vtExport').onclick = () => {
     const data = { app: 'rp-workroom', version: 1, exported: new Date().toISOString(), ooc: items, links: Links.all(), scoreModels: store.get('sc-models', []) };
@@ -2249,11 +2262,11 @@ const Shared = (() => {
     $('#shOk').hidden = false; $('#shErr').hidden = true;
     try {
       const d = await unpackShare(code); if (typeof d?.x !== 'string') throw 0;
-      data = { title: String(d.t || '').slice(0, 200) || firstLine(d.x), text: d.x, tags: Array.isArray(d.g) ? d.g.map(String).slice(0, 20) : [], nsfw: !!d.n };
+      data = { title: String(d.t || '').slice(0, 200) || firstLine(d.x), text: d.x, blocks: Array.isArray(d.b) ? d.b.map(b => ({ text: String(b.text || ''), note: String(b.note || '') })) : [], tags: Array.isArray(d.g) ? d.g.map(String).slice(0, 20) : [], nsfw: !!d.n, spoiler: !!d.s };
       document.title = data.title + ' · 공유받은 OOC';
       $('#shTitle').textContent = data.title;
-      $('#shMeta').innerHTML = `${data.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${data.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span>${data.text.length.toLocaleString()}자</span>`;
-      $('#shVeil').hidden = !data.nsfw; $('#shText').hidden = data.nsfw; paint();
+      $('#shMeta').innerHTML = `${data.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${data.spoiler ? '<span class="tagchip">스포일러</span>' : ''}${data.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span>${data.text.length.toLocaleString()}자</span>`;
+      $('#shVeil').hidden = !(data.nsfw || data.spoiler); $('#shText').hidden = data.nsfw || data.spoiler; paint();
       $('#shKeep').disabled = false; $('#shKeep').textContent = '내 보관소에 담기';
     } catch { data = null; $('#shOk').hidden = true; $('#shErr').hidden = false; }
   }
@@ -2279,18 +2292,18 @@ const SV = (() => {
     if (!shown.length) return box.replaceChildren(el('div', 'v-empty', list.length ? '검색 결과가 없어요' : '링크를 열 수 없어요 · 링크가 잘렸거나 손상된 것 같아요. 보낸 사람에게 다시 받아 주세요.'));
     box.innerHTML = shown.map(it => {
       const body = it.x == null ? '<div class="veil"><b>🔑</b><span>비밀번호가 필요한 글이에요</span><span class="go">비밀번호 입력하기 →</span></div>'
-        : it.n ? '<div class="veil"><b>19</b><span>성인 내용이 있어서 가려 두었어요</span><span class="go">글에서 확인하기 →</span></div>'
+        : (it.n || it.s) ? '<div class="veil"><b>!</b><span>성인 내용 또는 스포일러가 포함되어 있어요</span><span class="go">글에서 확인하기 →</span></div>'
         : `<div class="card-body">${hl(it.x.slice(0, 400))}</div>`;
       return `<article class="card" data-i="${list.indexOf(it)}"><div class="card-top"><span class="count">${it.x == null ? '잠김' : it.x.length.toLocaleString() + '자'}</span></div>
-        <h3 class="card-title">${it.n ? '<span class="nsfw">NSFW</span>' : ''}<span>${esc(it.t)}</span></h3>${body}${it.g.length ? `<div class="card-tags">${it.g.map(t => '#' + esc(t)).join(' ')}</div>` : ''}</article>`;
+        <h3 class="card-title">${it.n ? '<span class="nsfw">NSFW</span>' : ''}${it.s ? '<span class="tagchip">스포일러</span>' : ''}<span>${esc(it.t)}</span></h3>${body}${it.g.length ? `<div class="card-tags">${it.g.map(t => '#' + esc(t)).join(' ')}</div>` : ''}</article>`;
     }).join('');
   }
   function show(it) {
     const body = el('div'), meta = el('div', 'md-meta'), txt = el('div', 'md-text');
-    meta.innerHTML = `${it.n ? '<span class="nsfw">NSFW</span>' : ''}${it.g.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.x.length.toLocaleString()}자</span>`;
+    meta.innerHTML = `${it.n ? '<span class="nsfw">NSFW</span>' : ''}${it.s ? '<span class="tagchip">스포일러</span>' : ''}${it.g.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.x.length.toLocaleString()}자</span>`;
     txt.innerHTML = hl(it.x); body.append(meta, txt);
     Modal.open(it.t, body, [
-      { label: '내 보관소에 담기', keep: true, fn: () => { Vault.upsert({ title: it.t, text: it.x, tags: it.g, nsfw: it.n }); say('내 보관소에 담았어요 (비공개로 저장돼요)'); } },
+      { label: '내 보관소에 담기', keep: true, fn: () => { Vault.upsert({ title: it.t, text: it.x, blocks: it.b || [], tags: it.g, nsfw: it.n, spoiler: it.s }); say('내 보관소에 담았어요 (비공개로 저장돼요)'); } },
       { label: '복사', cls: 'dark', keep: true, fn: async () => { await copyText(it.x); say('복사했어요'); } }
     ]);
   }
@@ -2311,7 +2324,7 @@ const SV = (() => {
       try {
         const d = await unpackShare(code); if (!Array.isArray(d?.i)) throw 0;
         list = d.i.filter(x => x && typeof x.t === 'string' && (typeof x.x === 'string' || typeof x.e === 'string')).map(x => ({
-          t: x.t.slice(0, 200), x: typeof x.x === 'string' ? x.x : null, e: typeof x.e === 'string' ? x.e : null,
+          t: x.t.slice(0, 200), x: typeof x.x === 'string' ? x.x : null, e: typeof x.e === 'string' ? x.e : null, b: Array.isArray(x.b) ? x.b.map(b => ({ text: String(b.text || ''), note: String(b.note || '') })) : [],
           g: Array.isArray(x.g) ? x.g.map(String).slice(0, 20) : [], n: !!x.n }));
         document.title = '공유받은 OOC 보관소'; $('#svInfo').textContent = `글 ${list.length}개 · 비밀번호가 필요한 글은 눌러서 비밀번호를 입력하세요`;
       } catch { list = []; }
