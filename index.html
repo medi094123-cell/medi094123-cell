@@ -263,6 +263,9 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .links.editing .link-tools{display:flex}
 .lk-form{display:grid;grid-template-columns:1fr 2fr auto auto;gap:6px}
 
+.vis-badge{flex-shrink:0;padding:2px 6px;border:1px solid var(--line2);color:var(--sub);font-size:10.5px;font-weight:800}
+.vis-badge.public{border-color:var(--ok);color:var(--ok)}.vis-badge.pw{border-color:var(--purple);color:var(--purple)}
+.vis-box .input{margin-top:8px}
 /* 공유받은 화면 */
 .shared{max-width:760px}
 .sh-body{padding:24px}
@@ -539,6 +542,8 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
           <input class="input" id="oocTags" placeholder="예: 일상, 개그">
           <div class="chips mt" id="oocTagPick" hidden></div>
           <label class="check mt"><input type="checkbox" id="oocNsfw"> 🔞 성인 내용 (목록에서 가림)</label>
+          <div class="lbl-row mt">공개 범위 <small>보관소 공유 링크에 적용돼요</small></div>
+          <div id="oocVisBox"></div>
         </div>
       </div>
       <aside class="side">
@@ -602,6 +607,7 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
       <div class="filters">
         <span style="flex:1"></span>
         <small class="muted" id="vtCount"></small>
+        <button class="btn sm dark" id="vtShare"><i data-ic="share"></i>보관소 공유</button>
         <button class="btn sm" id="vtExport">백업 내보내기</button>
         <label class="btn sm" for="vtImport">백업 가져오기</label><input type="file" id="vtImport" accept=".json,application/json" hidden>
       </div>
@@ -684,6 +690,13 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
     <h1>링크를 열 수 없어요</h1>
     <p class="hint">링크가 중간에 잘렸거나 손상된 것 같아요. 보낸 사람에게 링크를 다시 받아 주세요. 오래된 브라우저라면 최신 버전으로 업데이트해 주세요.</p>
   </div>
+</div>
+
+<div id="sharedVault" class="app" hidden>
+  <header class="bar"><p class="msg"><span class="sq"></span><span>공유받은 OOC 보관소</span></p></header>
+  <div class="vault-top"><div class="search"><i data-ic="search"></i><input id="svQ" placeholder="검색"></div><p class="hint" id="svInfo"></p></div>
+  <div class="cards" id="svCards"></div>
+  <p class="hint center sh-note">이 링크로는 공유된 글만 볼 수 있어요. 글 내용은 링크 안에 담겨 있고 서버에 저장되지 않아요.</p>
 </div>
 
 <!-- 모달 -->
@@ -842,6 +855,7 @@ async function unpackShare(code) {
 }
 async function shareItem(item) {
   if (!item.text?.trim()) return say('공유할 내용이 없어요', true);
+  if (item.vis === 'pw' && item.pw) return shareVault([item], true);
   const code = await packShare({ t: item.title || '', x: item.text, g: item.tags || [], n: !!item.nsfw });
   const url = location.href.split('#')[0] + '#s=' + code;
   const copied = await copyText(url);
@@ -853,6 +867,59 @@ async function shareItem(item) {
   if (navigator.share) btns.push({ label: '다른 앱으로 보내기', keep: true, fn: () => navigator.share({ title: item.title || 'OOC', url }).catch(() => {}) });
   btns.push({ label: '링크 복사', cls: 'dark', keep: true, fn: async () => { await copyText(url); say('공유 링크를 복사했어요'); } });
   Modal.open('공유 링크', box, btns);
+  say(copied ? '공유 링크를 복사했어요' : '링크를 직접 복사해 주세요');
+}
+
+/* 공개 범위 · 암호화 · 보관소 공유 */
+const VIS = { private: '비공개', public: '공개', pw: '비밀번호' };
+const visOf = it => (it && it.vis in VIS) ? it.vis : 'private';
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+async function pwKey(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function encText(text, pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await pwKey(pw, salt), new TextEncoder().encode(text)));
+  return b64u(cat(salt, iv, ct));
+}
+async function decText(code, pw) {
+  const b = unb64u(code);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, await pwKey(pw, b.slice(0, 16)), b.slice(28)));
+}
+function visPicker(box, init = {}) {
+  let v = visOf(init);
+  box.className = 'vis-box';
+  box.innerHTML = '<div class="seg sm">' + Object.entries(VIS).map(([k, l]) => `<button type="button" data-v="${k}">${l}</button>`).join('') + '</div><input class="input" type="text" placeholder="비밀번호 (4자 이상)" autocomplete="off" maxlength="64"><p class="hint"></p>';
+  const btns = $$('button', box), pw = $('input', box), hint = $('.hint', box);
+  const HINT = { private: '나만 볼 수 있어요. 보관소 공유 링크에 들어가지 않아요.', public: '보관소 공유 링크로 누구나 읽을 수 있어요.', pw: '링크로 제목은 보이지만, 내용은 비밀번호를 입력해야 열려요.' };
+  const sync = () => { btns.forEach(b => b.classList.toggle('on', b.dataset.v === v)); pw.hidden = v !== 'pw'; hint.textContent = HINT[v]; };
+  pw.value = init.pw || '';
+  box.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { v = b.dataset.v; sync(); box.dispatchEvent(new Event('vischange')); } });
+  pw.addEventListener('input', () => box.dispatchEvent(new Event('vischange')));
+  sync();
+  return { get: () => ({ vis: v, pw: v === 'pw' ? pw.value : '' }), set(o) { v = visOf(o); pw.value = o.pw || ''; sync(); } };
+}
+async function shareVault(items, single) {
+  const pub = items.filter(i => visOf(i) === 'public');
+  const lock = items.filter(i => visOf(i) === 'pw' && i.pw && i.text?.trim());
+  const skip = items.length - pub.length - lock.length;
+  if (!pub.length && !lock.length) return say('공유할 수 있는 글이 없어요 · 글의 공개 범위를 "공개" 또는 "비밀번호"로 바꿔 주세요', true);
+  let list;
+  try {
+    list = [...pub.map(i => ({ t: i.title, x: i.text, g: i.tags || [], n: !!i.nsfw })),
+      ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), g: i.tags || [], n: !!i.nsfw })))];
+  } catch { return say('암호화에 실패했어요 · https 주소(또는 localhost)에서 열었는지 확인해 주세요', true); }
+  const url = location.href.split('#')[0] + '#v=' + await packShare({ i: list });
+  const copied = await copyText(url);
+  const box = el('div');
+  box.append(el('p', 'hint', `공개 ${pub.length}개 · 비밀번호 ${lock.length}개를 담았어요` + (skip ? ` · 비공개이거나 비밀번호가 비어 있어 제외된 글 ${skip}개` : '') + '. 링크를 받은 사람은 이 글들만 볼 수 있고, 비밀번호 글은 비밀번호를 알아야 열려요.'));
+  const inp = el('input', 'input mt'); inp.readOnly = true; inp.value = url; inp.onfocus = () => inp.select(); box.append(inp);
+  if (url.length > 8000) box.append(el('p', 'hint warn', '글이 많거나 길어서 링크가 길어요. 일부 메신저에서 잘릴 수 있으니 받은 쪽에서 열리는지 확인해 주세요.'));
+  const btns = [{ label: '미리보기', fn: () => window.open(url, '_blank', 'noopener') }];
+  if (navigator.share) btns.push({ label: '다른 앱으로 보내기', keep: true, fn: () => navigator.share({ title: 'OOC 보관소', url }).catch(() => {}) });
+  btns.push({ label: '링크 복사', cls: 'dark', keep: true, fn: async () => { await copyText(url); say('공유 링크를 복사했어요'); } });
+  Modal.open(single ? '공유 링크' : '보관소 공유 링크', box, btns);
   say(copied ? '공유 링크를 복사했어요' : '링크를 직접 복사해 주세요');
 }
 
@@ -1586,12 +1653,14 @@ const FR = (() => {
 
 const OOC = (() => {
   const ta = $('#oocText'), title = $('#oocTitle'), tags = $('#oocTags'), nsfw = $('#oocNsfw'), pick = $('#oocTagPick');
+  const visBox = visPicker($('#oocVisBox'));
   let editingId = null;
   let conversionStack = [];
   let applyingConversion = false;
-  const draft = () => ({ title: title.value, text: ta.value, tags: tags.value, nsfw: nsfw.checked, editingId });
+  const draft = () => ({ title: title.value, text: ta.value, tags: tags.value, nsfw: nsfw.checked, editingId, ...visBox.get() });
   const saveDraft = debounce(() => store.set('ooc-draft', draft()), 400);
-  function load(d) { conversionStack = []; syncConversionButtons(); title.value = d.title || ''; ta.value = d.text || ''; tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; editingId = d.editingId || null; refresh(); renderTagPick(); saveDraft(); }
+  $('#oocVisBox').addEventListener('vischange', saveDraft);
+  function load(d) { conversionStack = []; syncConversionButtons(); title.value = d.title || ''; ta.value = d.text || ''; tags.value = Array.isArray(d.tags) ? d.tags.join(', ') : (d.tags || ''); nsfw.checked = !!d.nsfw; editingId = d.editingId || null; visBox.set(d); refresh(); renderTagPick(); saveDraft(); }
   function refresh() {
     $('#oocCount').textContent = ta.value.length.toLocaleString() + '자';
     const it = editingId && Vault.get(editingId); if (editingId && !it) editingId = null;
@@ -1659,11 +1728,12 @@ const OOC = (() => {
     say(`${b.textContent.trim()} · ${n}곳을 바꿨어요 · 다시 누르면 되돌아가요`);
   });
   $('#oocCopy').onclick = async () => { if (!ta.value) return say('복사할 내용이 없어요', true); await copyText(ta.value); say('OOC를 복사했어요'); };
-  $('#oocShare').onclick = () => shareItem({ title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked });
+  $('#oocShare').onclick = () => shareItem({ title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked, ...visBox.get() });
   $('#oocSave').onclick = () => {
     if (!ta.value.trim()) return say('저장할 내용이 없어요', true);
     const was = editingId;
-    const it = Vault.upsert({ id: editingId, title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked });
+    const vz = visBox.get(); if (vz.vis === 'pw' && vz.pw.length < 4) return say('비밀번호는 4자 이상 입력해 주세요', true);
+    const it = Vault.upsert({ id: editingId, title: title.value.trim() || firstLine(ta.value), text: ta.value, tags: parseTags(tags.value), nsfw: nsfw.checked, ...vz });
     if (!it) return;
     editingId = it.id; title.value = it.title; refresh(); renderTagPick(); saveDraft();
     say(was ? '수정한 내용을 보관소에 저장했어요' : '보관소에 저장했어요');
@@ -1689,8 +1759,8 @@ const Vault = (() => {
   const sorters = { new: (a, b) => b.updated - a.updated, old: (a, b) => a.created - b.created, title: (a, b) => a.title.localeCompare(b.title, 'ko'), len: (a, b) => b.text.length - a.text.length };
   function upsert(d) {
     const now = Date.now(); let it = d.id && get(d.id);
-    if (it) Object.assign(it, { title: d.title, text: d.text, tags: d.tags || [], nsfw: !!d.nsfw, updated: now });
-    else { it = { id: uid(), title: d.title, text: d.text, tags: d.tags || [], nsfw: !!d.nsfw, created: now, updated: now }; items.unshift(it); }
+    if (it) Object.assign(it, { title: d.title, text: d.text, tags: d.tags || [], nsfw: !!d.nsfw, vis: visOf(d), pw: d.pw || '', updated: now });
+    else { it = { id: uid(), title: d.title, text: d.text, tags: d.tags || [], nsfw: !!d.nsfw, vis: visOf(d), pw: d.pw || '', created: now, updated: now }; items.unshift(it); }
     persist(); render(); return it;
   }
   function remove(id) { items = items.filter(x => x.id !== id); persist(); render(); OOC.refresh(); say('삭제했어요'); }
@@ -1704,7 +1774,7 @@ const Vault = (() => {
     return `<article class="card" data-id="${it.id}" tabindex="0">
       <div class="card-top"><span class="count">${it.text.length.toLocaleString()}자</span>
         <button class="icon-btn" data-act="copy" title="복사">${ic('copy')}</button></div>
-      <h3 class="card-title">${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}<span>${esc(it.title)}</span></h3>
+      <h3 class="card-title">${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}<span class="vis-badge ${visOf(it)}">${VIS[visOf(it)]}</span><span>${esc(it.title)}</span></h3>
       ${veiled ? '<div class="veil"><b>19</b><span>성인 내용이 있어서 목록에선 가려 두었어요</span><span class="go">글에서 확인하기 →</span></div>' : `<div class="card-body">${hl(conv(it.text.slice(0, 400)))}</div>`}
       ${it.tags.length ? `<div class="card-tags">${it.tags.map(t => '#' + esc(t)).join(' ')}</div>` : ''}
     </article>`;
@@ -1729,12 +1799,20 @@ const Vault = (() => {
     await copyText(out);
     say(plain ? `'${it.title}' 복사했어요` : n ? `'${it.title}' · ${fmtName()} 형식으로 복사했어요 (${n}곳 바뀜)` : `'${it.title}' 복사했어요 · 바꿀 표기가 없어서 원문 그대로예요`);
   }
+  function visDialog(it) {
+    const box = el('div'), pk = visPicker(box, it);
+    Modal.open('공개 설정 · ' + it.title, box, [{ label: '저장', cls: 'dark', keep: true, fn: () => {
+      const v = pk.get(); if (v.vis === 'pw' && v.pw.length < 4) return say('비밀번호는 4자 이상 입력해 주세요', true);
+      Object.assign(it, v); persist(); render(); OOC.refresh(); Modal.close(); say(`'${it.title}' · ${VIS[v.vis]}(으)로 바꿨어요`);
+    } }]);
+  }
   function detail(it) {
     const body = el('div'), meta = el('div', 'md-meta');
-    meta.innerHTML = `${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${it.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.text.length.toLocaleString()}자 · ${fmtDate(it.updated)}</span>`;
+    meta.innerHTML = `<span class="vis-badge ${visOf(it)}">${VIS[visOf(it)]}</span>${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${it.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.text.length.toLocaleString()}자 · ${fmtDate(it.updated)}</span>`;
     const txt = el('div', 'md-text'); txt.innerHTML = hl(conv(it.text)); body.append(meta, txt);
     Modal.open(it.title, body, [
       { label: '삭제', cls: 'ghost', keep: true, fn: () => { if (confirm(`'${it.title}'을(를) 삭제할까요?`)) { Modal.close(); remove(it.id); } } },
+      { label: '공개 설정', fn: () => visDialog(it) },
       { label: '편집', fn: () => OOC.edit(it) },
       { label: '공유', fn: () => shareItem(it) },
       ...(st.fmt === 'none' ? [] : [{ label: '원문 복사', keep: true, fn: () => copyItem(it, true) }]),
@@ -1753,6 +1831,7 @@ const Vault = (() => {
     const q = st.q.trim(); if (q && !filtered().length) { OOC.newWith(q); e.target.value = ''; st.q = ''; render(); }
   });
   $('#vtNew').onclick = () => OOC.newWith('');
+  $('#vtShare').onclick = () => shareVault(items);
   seg('vtKind', v => { st.kind = v; render(); });
   $('#vtTags').addEventListener('click', e => { const b = e.target.closest('[data-tag]'); if (!b) return; const t = b.dataset.tag || null; st.tag = st.tag === t ? null : t; render(); });
   $$('input[name=vtSort]').forEach(r => { r.checked = r.value === st.sort; r.onchange = () => { st.sort = r.value; store.set('vt-sort', st.sort); render(); }; });
@@ -1774,7 +1853,7 @@ const Vault = (() => {
   });
   function sanitize(r) {
     if (!r || typeof r.text !== 'string') return null;
-    return { id: typeof r.id === 'string' && r.id ? r.id : uid(), title: String(r.title || firstLine(r.text)).slice(0, 200), text: r.text, tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean).slice(0, 20) : [], nsfw: !!r.nsfw, created: +r.created || Date.now(), updated: +r.updated || +r.created || Date.now() };
+    return { id: typeof r.id === 'string' && r.id ? r.id : uid(), title: String(r.title || firstLine(r.text)).slice(0, 200), text: r.text, tags: Array.isArray(r.tags) ? r.tags.map(String).filter(Boolean).slice(0, 20) : [], nsfw: !!r.nsfw, vis: visOf(r), pw: typeof r.pw === 'string' ? r.pw : '', created: +r.created || Date.now(), updated: +r.updated || +r.created || Date.now() };
   }
   $('#vtExport').onclick = () => {
     const data = { app: 'rp-workroom', version: 1, exported: new Date().toISOString(), ooc: items, links: Links.all(), scoreModels: store.get('sc-models', []) };
@@ -2190,6 +2269,57 @@ const Shared = (() => {
   return { open };
 })();
 
+/* ================= 공유받은 보관소 ================= */
+const SV = (() => {
+  let list = [], q = '';
+  const box = $('#svCards');
+  function render() {
+    const s = q.trim().toLowerCase();
+    const shown = list.filter(it => !s || (it.t + ' ' + it.g.join(' ') + ' ' + (it.x || '')).toLowerCase().includes(s));
+    if (!shown.length) return box.replaceChildren(el('div', 'v-empty', list.length ? '검색 결과가 없어요' : '링크를 열 수 없어요 · 링크가 잘렸거나 손상된 것 같아요. 보낸 사람에게 다시 받아 주세요.'));
+    box.innerHTML = shown.map(it => {
+      const body = it.x == null ? '<div class="veil"><b>🔑</b><span>비밀번호가 필요한 글이에요</span><span class="go">비밀번호 입력하기 →</span></div>'
+        : it.n ? '<div class="veil"><b>19</b><span>성인 내용이 있어서 가려 두었어요</span><span class="go">글에서 확인하기 →</span></div>'
+        : `<div class="card-body">${hl(it.x.slice(0, 400))}</div>`;
+      return `<article class="card" data-i="${list.indexOf(it)}"><div class="card-top"><span class="count">${it.x == null ? '잠김' : it.x.length.toLocaleString() + '자'}</span></div>
+        <h3 class="card-title">${it.n ? '<span class="nsfw">NSFW</span>' : ''}<span>${esc(it.t)}</span></h3>${body}${it.g.length ? `<div class="card-tags">${it.g.map(t => '#' + esc(t)).join(' ')}</div>` : ''}</article>`;
+    }).join('');
+  }
+  function show(it) {
+    const body = el('div'), meta = el('div', 'md-meta'), txt = el('div', 'md-text');
+    meta.innerHTML = `${it.n ? '<span class="nsfw">NSFW</span>' : ''}${it.g.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.x.length.toLocaleString()}자</span>`;
+    txt.innerHTML = hl(it.x); body.append(meta, txt);
+    Modal.open(it.t, body, [
+      { label: '내 보관소에 담기', keep: true, fn: () => { Vault.upsert({ title: it.t, text: it.x, tags: it.g, nsfw: it.n }); say('내 보관소에 담았어요 (비공개로 저장돼요)'); } },
+      { label: '복사', cls: 'dark', keep: true, fn: async () => { await copyText(it.x); say('복사했어요'); } }
+    ]);
+  }
+  function ask(it) {
+    const body = el('div'), inp = el('input', 'input'), hint = el('p', 'hint');
+    inp.type = 'password'; inp.placeholder = '비밀번호'; inp.autocomplete = 'off'; body.append(inp, hint);
+    const go = async () => {
+      try { it.x = await decText(it.e, inp.value); Modal.close(); render(); show(it); }
+      catch { hint.textContent = window.crypto?.subtle ? '비밀번호가 맞지 않아요' : 'https 주소에서만 열 수 있어요'; hint.className = 'hint warn'; }
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
+    Modal.open(it.t, body, [{ label: '열기', cls: 'dark', keep: true, fn: go }]); inp.focus();
+  }
+  box.addEventListener('click', e => { const c = e.target.closest('.card'); const it = c && list[+c.dataset.i]; if (it) (it.x == null ? ask(it) : show(it)); });
+  $('#svQ').addEventListener('input', e => { q = e.target.value; render(); });
+  return {
+    async open(code) {
+      try {
+        const d = await unpackShare(code); if (!Array.isArray(d?.i)) throw 0;
+        list = d.i.filter(x => x && typeof x.t === 'string' && (typeof x.x === 'string' || typeof x.e === 'string')).map(x => ({
+          t: x.t.slice(0, 200), x: typeof x.x === 'string' ? x.x : null, e: typeof x.e === 'string' ? x.e : null,
+          g: Array.isArray(x.g) ? x.g.map(String).slice(0, 20) : [], n: !!x.n }));
+        document.title = '공유받은 OOC 보관소'; $('#svInfo').textContent = `글 ${list.length}개 · 비밀번호가 필요한 글은 눌러서 비밀번호를 입력하세요`;
+      } catch { list = []; }
+      render();
+    }
+  };
+})();
+
 /* ================= 탭 · 주소 · 단축키 ================= */
 const TABS = ['image', 'ocr', 'ooc', 'vault', 'score', 'links'], TITLE = document.title;
 function showTab(name) {
@@ -2203,7 +2333,9 @@ function showTab(name) {
 $$('.tab').forEach(t => { t.onclick = () => showTab(t.dataset.tab); });
 function route() {
   const h = location.hash;
-  if (h.startsWith('#s=')) { $('#app').hidden = true; $('#shared').hidden = false; Shared.open(h.slice(3)); window.scrollTo(0, 0); }
+  $('#sharedVault').hidden = !h.startsWith('#v=');
+  if (h.startsWith('#v=')) { $('#app').hidden = true; $('#shared').hidden = true; SV.open(h.slice(3)); window.scrollTo(0, 0); }
+  else if (h.startsWith('#s=')) { $('#app').hidden = true; $('#shared').hidden = false; Shared.open(h.slice(3)); window.scrollTo(0, 0); }
   else { $('#shared').hidden = true; $('#app').hidden = false; document.title = TITLE; showTab(h.slice(1) || store.get('last-tab', 'image')); }
 }
 window.addEventListener('hashchange', route);
