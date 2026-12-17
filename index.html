@@ -700,7 +700,29 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 
 <div id="sharedVault" class="app" hidden>
   <header class="bar"><p class="msg"><span class="sq"></span><span>공유받은 OOC 보관소</span></p></header>
-  <div class="vault-top"><div class="search"><i data-ic="search"></i><input id="svQ" placeholder="검색"></div><p class="hint" id="svInfo"></p></div>
+  <div class="vault-top">
+    <div class="search"><i data-ic="search"></i><input id="svQ" placeholder="포스트 검색"></div>
+    <div class="filters">
+      <details class="dd" id="svDD">
+        <summary class="chip">⇅ 정렬 및 보기 ▾</summary>
+        <div class="dd-menu">
+          <span class="dd-h">정렬</span>
+          <label class="check"><input type="radio" name="svSort" value="new"> 최신순</label>
+          <label class="check"><input type="radio" name="svSort" value="old"> 오래된순</label>
+          <label class="check"><input type="radio" name="svSort" value="title"> 제목순</label>
+          <label class="check"><input type="radio" name="svSort" value="len"> 긴 글 순</label>
+          <span class="dd-h">보기</span>
+          <label class="check"><input type="checkbox" id="svVeil"> 🔞 성인·스포일러 글은 목록에서 가리기</label>
+          <span class="dd-h">한 줄에 표시할 카드 수</span>
+          <div class="seg sm" id="svColumns"><button type="button" data-v="3">3개</button><button type="button" data-v="4">4개</button></div>
+        </div>
+      </details>
+      <div class="seg sm" id="svKind"><button data-v="all" class="on">전체</button><button data-v="normal">일반</button><button data-v="nsfw">🔞</button><button data-v="spoiler">스포일러</button></div>
+      <span class="vline"></span><div class="chips" id="svTags"></div>
+    </div>
+    <div class="filters"><span class="lbl" style="margin:0">복사 형식</span><div class="chips" id="svFmt"></div></div>
+    <p class="hint" id="svFmtHint"></p><p class="hint" id="svInfo"></p>
+  </div>
   <div class="cards" id="svCards"></div>
   <p class="hint center sh-note">공유된 글만 볼 수 있어요. 실시간 공유 링크는 보관소 변경 내용이 자동 반영돼요.</p>
 </div>
@@ -866,9 +888,9 @@ async function supabaseRpc(name, args) {
 async function liveSharePayload(items) {
   const pub = items.filter(i => visOf(i) === 'public' && i.text?.trim());
   const lock = items.filter(i => visOf(i) === 'pw' && i.pw && i.text?.trim());
-  const list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
-    ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
-  return { i: list, c: Number(store.get('vt-columns', 3)) === 4 ? 4 : 3 };
+  const list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler, a: i.created || i.updated || Date.now(), u: i.updated || i.created || Date.now() })),
+    ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler, a: i.created || i.updated || Date.now(), u: i.updated || i.created || Date.now() })))];
+  return { i: list, c: Number(store.get('vt-columns', 3)) === 4 ? 4 : 3, o: ['new','old','title','len'].includes(store.get('vt-sort','new')) ? store.get('vt-sort','new') : 'new', f: normalizeFormat(store.get('vt-fmt','none')), v: !!store.get('vt-veil', true) };
 }
 let liveSyncTimer = null;
 function scheduleLiveShareSync(items) {
@@ -969,10 +991,10 @@ async function shareVault(items, single) {
   if (liveSharesConfigured() && !single) return createLiveShare(items, single);
   let list;
   try {
-    list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })),
-      ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler })))];
+    list = [...pub.map(i => ({ t: i.title, x: i.text, b: i.blocks || [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler, a: i.created || i.updated || Date.now(), u: i.updated || i.created || Date.now() })),
+      ...await Promise.all(lock.map(async i => ({ t: i.title, e: await encText(i.text, i.pw), b: [], g: i.tags || [], n: !!i.nsfw, s: !!i.spoiler, a: i.created || i.updated || Date.now(), u: i.updated || i.created || Date.now() })))];
   } catch { return say('암호화에 실패했어요 · https 주소(또는 localhost)에서 열었는지 확인해 주세요', true); }
-  const url = location.href.split('#')[0] + '#v=' + await packShare({ i: list, c: Number(store.get('vt-columns', 3)) === 4 ? 4 : 3 });
+  const url = location.href.split('#')[0] + '#v=' + await packShare({ i: list, c: Number(store.get('vt-columns', 3)) === 4 ? 4 : 3, o: ['new','old','title','len'].includes(store.get('vt-sort','new')) ? store.get('vt-sort','new') : 'new', f: normalizeFormat(store.get('vt-fmt','none')), v: !!store.get('vt-veil', true) });
   const copied = await copyText(url);
   const box = el('div');
   box.append(el('p', 'hint', `공개 ${pub.length}개 · 비밀번호 ${lock.length}개를 담았어요` + (skip ? ` · 비공개이거나 비밀번호가 비어 있어 제외된 글 ${skip}개` : '') + '. 링크를 받은 사람은 이 글들만 볼 수 있고, 비밀번호 글은 비밀번호를 알아야 열려요.'));
@@ -2340,63 +2362,81 @@ const Shared = (() => {
 
 /* ================= 공유받은 보관소 ================= */
 const SV = (() => {
-  let list = [], q = '', columns = 3;
-  const box = $('#svCards');
+  let list = [], q = '', columns = 3, sort = 'new', kind = 'all', tag = null, veil = true, fmt = 'none';
+  const box = $('#svCards'), sorters = {
+    new: (a,b) => (b.u || b.a || 0) - (a.u || a.a || 0),
+    old: (a,b) => (a.a || 0) - (b.a || 0),
+    title: (a,b) => a.t.localeCompare(b.t, 'ko'),
+    len: (a,b) => (b.x || '').length - (a.x || '').length
+  };
+  const conv = t => fmt === 'none' ? t : convertCount(t, fmt)[0];
+  const fmtName = () => viewName(fmt);
+  function renderControls() {
+    const counts = new Map(); list.forEach(it => it.g.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+    if (tag && !counts.has(tag)) tag = null;
+    const tags = [...counts.keys()].sort((a,b) => counts.get(b)-counts.get(a) || a.localeCompare(b,'ko'));
+    $('#svTags').replaceChildren(...[null, ...tags].map(t => { const b=el('button','chip'+(tag===t?' on':''),t??'모든 태그'); b.dataset.tag=t??''; return b; }));
+    $$('input[name=svSort]').forEach(r => { r.checked = r.value === sort; });
+    $$('#svColumns button').forEach(b => b.classList.toggle('on', +b.dataset.v === columns));
+    $('#svVeil').checked = veil;
+    $$('#svKind button').forEach(b => b.classList.toggle('on', b.dataset.v === kind));
+    $$('#svFmt .chip').forEach(b => b.classList.toggle('on', viewOn(fmt,b.dataset.v)));
+    $('#svFmtHint').textContent = fmt === 'none' ? '형식을 고르면 아래 카드 미리보기와 복사가 그 형식으로 바뀌어요. 선택한 버튼을 다시 누르면 원문으로 돌아와요.' : `지금 "${fmtName()}" 형식으로 보이고 복사돼요. 같은 버튼을 다시 누르면 원문으로 돌아와요.`;
+  }
   function render() {
-    box.classList.toggle('cols-3', columns === 3);
-    box.classList.toggle('cols-4', columns === 4);
-    const s = q.trim().toLowerCase();
-    const shown = list.filter(it => !s || (it.t + ' ' + it.g.join(' ') + ' ' + (it.x || '')).toLowerCase().includes(s));
-    if (!shown.length) return box.replaceChildren(el('div', 'v-empty', list.length ? '검색 결과가 없어요' : '링크를 열 수 없어요 · 링크가 잘렸거나 손상된 것 같아요. 보낸 사람에게 다시 받아 주세요.'));
+    box.classList.toggle('cols-3', columns === 3); box.classList.toggle('cols-4', columns === 4);
+    renderControls();
+    const s=q.trim().toLowerCase();
+    const shown=list.filter(it => (kind==='all' || (kind==='normal'&&!it.n&&!it.s) || (kind==='nsfw'&&it.n) || (kind==='spoiler'&&it.s)) && (!tag || it.g.includes(tag)) && (!s || (it.t+' '+it.g.join(' ')+' '+(it.x||'')).toLowerCase().includes(s))).sort(sorters[sort] || sorters.new);
+    if (!shown.length) return box.replaceChildren(el('div','v-empty',list.length?'조건에 맞는 글이 없어요':'링크를 열 수 없어요 · 링크가 잘렸거나 손상된 것 같아요. 보낸 사람에게 다시 받아 주세요.'));
     box.innerHTML = shown.map(it => {
-      const body = it.x == null ? '<div class="veil"><b>🔑</b><span>비밀번호가 필요한 글이에요</span><span class="go">비밀번호 입력하기 →</span></div>'
-        : (it.n || it.s) ? '<div class="veil"><b>!</b><span>성인 내용 또는 스포일러가 포함되어 있어요</span><span class="go">글에서 확인하기 →</span></div>'
-        : `<div class="card-body">${hl(it.x.slice(0, 400))}</div>`;
-      return `<article class="card" data-i="${list.indexOf(it)}"><div class="card-top"><span class="count">${it.x == null ? '잠김' : it.x.length.toLocaleString() + '자'}</span></div>
-        <h3 class="card-title">${it.n ? '<span class="nsfw">NSFW</span>' : ''}${it.s ? '<span class="tagchip">스포일러</span>' : ''}<span>${esc(it.t)}</span></h3>${body}${it.g.length ? `<div class="card-tags">${it.g.map(t => '#' + esc(t)).join(' ')}</div>` : ''}</article>`;
+      const veiled=(it.n||it.s)&&veil;
+      const body=it.x==null?'<div class="veil"><b>🔑</b><span>비밀번호가 필요한 글이에요</span><span class="go">비밀번호 입력하기 →</span></div>'
+        :veiled?'<div class="veil"><b>!</b><span>성인 내용 또는 스포일러가 포함되어 있어요</span><span class="go">글에서 확인하기 →</span></div>'
+        :`<div class="card-body">${hl(conv(it.x.slice(0,400)))}</div>`;
+      return `<article class="card" data-i="${list.indexOf(it)}"><div class="card-top"><span class="count">${it.x==null?'잠김':it.x.length.toLocaleString()+'자'}</span></div><h3 class="card-title">${it.n?'<span class="nsfw">NSFW</span>':''}${it.s?'<span class="tagchip">스포일러</span>':''}<span>${esc(it.t)}</span></h3>${body}${it.g.length?`<div class="card-tags">${it.g.map(t=>'#'+esc(t)).join(' ')}</div>`:''}</article>`;
     }).join('');
   }
   function show(it) {
-    const body = el('div'), meta = el('div', 'md-meta'), txt = el('div', 'md-text');
-    meta.innerHTML = `${it.n ? '<span class="nsfw">NSFW</span>' : ''}${it.s ? '<span class="tagchip">스포일러</span>' : ''}${it.g.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.x.length.toLocaleString()}자</span>`;
-    txt.innerHTML = hl(it.x); body.append(meta, txt);
-    Modal.open(it.t, body, [
-      { label: '내 보관소에 담기', keep: true, fn: () => { Vault.upsert({ title: it.t, text: it.x, blocks: it.b || [], tags: it.g, nsfw: it.n, spoiler: it.s }); say('내 보관소에 담았어요 (비공개로 저장돼요)'); } },
-      { label: '복사', cls: 'dark', keep: true, fn: async () => { await copyText(it.x); say('복사했어요'); } }
+    const body=el('div'),meta=el('div','md-meta'),txt=el('div','md-text');
+    meta.innerHTML=`${it.n?'<span class="nsfw">NSFW</span>':''}${it.s?'<span class="tagchip">스포일러</span>':''}${it.g.map(t=>`<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.x.length.toLocaleString()}자</span>`;
+    txt.innerHTML=hl(conv(it.x)); body.append(meta,txt);
+    Modal.open(it.t,body,[
+      {label:'내 보관소에 담기',keep:true,fn:()=>{Vault.upsert({title:it.t,text:it.x,blocks:it.b||[],tags:it.g,nsfw:it.n,spoiler:it.s});say('내 보관소에 담았어요 (비공개로 저장돼요)');}},
+      ...(fmt==='none'?[]:[{label:'원문 복사',keep:true,fn:async()=>{await copyText(it.x);say('원문을 복사했어요');}}]),
+      {label:'복사',cls:'dark',keep:true,fn:async()=>{await copyText(conv(it.x));say(fmt==='none'?'복사했어요':`${fmtName()} 형식으로 복사했어요`);}}
     ]);
   }
   function ask(it) {
-    const body = el('div'), inp = el('input', 'input'), hint = el('p', 'hint');
-    inp.type = 'password'; inp.placeholder = '비밀번호'; inp.autocomplete = 'off'; body.append(inp, hint);
-    const go = async () => {
-      try { it.x = await decText(it.e, inp.value); Modal.close(); render(); show(it); }
-      catch { hint.textContent = window.crypto?.subtle ? '비밀번호가 맞지 않아요' : 'https 주소에서만 열 수 있어요'; hint.className = 'hint warn'; }
-    };
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
-    Modal.open(it.t, body, [{ label: '열기', cls: 'dark', keep: true, fn: go }]); inp.focus();
+    const body=el('div'),inp=el('input','input'),hint=el('p','hint'); inp.type='password';inp.placeholder='비밀번호';inp.autocomplete='off';body.append(inp,hint);
+    const go=async()=>{try{it.x=await decText(it.e,inp.value);Modal.close();render();show(it);}catch{hint.textContent=window.crypto?.subtle?'비밀번호가 맞지 않아요':'https 주소에서만 열 수 있어요';hint.className='hint warn';}};
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)go();}); Modal.open(it.t,body,[{label:'열기',cls:'dark',keep:true,fn:go}]);inp.focus();
   }
-  box.addEventListener('click', e => { const c = e.target.closest('.card'); const it = c && list[+c.dataset.i]; if (it) (it.x == null ? ask(it) : show(it)); });
-  $('#svQ').addEventListener('input', e => { q = e.target.value; render(); });
+  box.addEventListener('click',e=>{const c=e.target.closest('.card');const it=c&&list[+c.dataset.i];if(it)(it.x==null?ask(it):show(it));});
+  $('#svQ').addEventListener('input',e=>{q=e.target.value;render();});
+  $('#svKind').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){kind=b.dataset.v;render();}});
+  $('#svTags').addEventListener('click',e=>{const b=e.target.closest('[data-tag]');if(b){const t=b.dataset.tag||null;tag=tag===t?null:t;render();}});
+  $$('input[name=svSort]').forEach(r=>r.addEventListener('change',()=>{sort=r.value;render();}));
+  $('#svColumns').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){columns=+b.dataset.v===4?4:3;render();}});
+  $('#svVeil').addEventListener('change',e=>{veil=e.target.checked;render();});
+  const fb=$('#svFmt'); PRESETS.forEach(([v,l])=>{const b=el('button','chip',l);b.type='button';b.dataset.v=v;fb.append(b);});
+  fb.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){fmt=toggleView(fmt,b.dataset.v);render();}});
+  document.addEventListener('click',e=>{if(!$('#svDD').contains(e.target))$('#svDD').open=false;});
   return {
     async open(code) {
       try {
         let d;
-        if (code.startsWith('remote:')) {
-          const id = code.slice(7);
-          if (!liveSharesConfigured()) throw new Error('Supabase 설정이 필요해요');
-          d = await supabaseRpc('get_ooc_short_share', { p_share_code: id });
-        } else d = await unpackShare(code);
-        if (!Array.isArray(d?.i)) throw 0;
-        columns = Number(d.c) === 4 ? 4 : 3;
-        list = d.i.filter(x => x && typeof x.t === 'string' && (typeof x.x === 'string' || typeof x.e === 'string')).map(x => ({
-          t: x.t.slice(0, 200), x: typeof x.x === 'string' ? x.x : null, e: typeof x.e === 'string' ? x.e : null, b: Array.isArray(x.b) ? x.b.map(b => ({ text: String(b.text || ''), note: String(b.note || '') })) : [],
-          g: Array.isArray(x.g) ? x.g.map(String).slice(0, 20) : [], n: !!x.n, s: !!x.s }));
-        document.title = '공유받은 OOC 보관소'; $('#svInfo').textContent = `글 ${list.length}개 · 비밀번호가 필요한 글은 눌러서 비밀번호를 입력하세요`;
-      } catch { list = []; }
+        if(code.startsWith('remote:')){const id=code.slice(7);if(!liveSharesConfigured())throw new Error('Supabase 설정이 필요해요');d=await supabaseRpc('get_ooc_short_share',{p_share_code:id});}
+        else d=await unpackShare(code);
+        if(!Array.isArray(d?.i))throw 0;
+        columns=Number(d.c)===4?4:3; sort=['new','old','title','len'].includes(d.o)?d.o:'new'; fmt=normalizeFormat(d.f||'none'); veil=d.v!==false; kind='all';tag=null;q='';$('#svQ').value='';
+        list=d.i.filter(x=>x&&typeof x.t==='string'&&(typeof x.x==='string'||typeof x.e==='string')).map(x=>({t:x.t.slice(0,200),x:typeof x.x==='string'?x.x:null,e:typeof x.e==='string'?x.e:null,b:Array.isArray(x.b)?x.b.map(b=>({text:String(b.text||''),note:String(b.note||'')})):[],g:Array.isArray(x.g)?x.g.map(String).slice(0,20):[],n:!!x.n,s:!!x.s,a:+x.a||0,u:+x.u||+x.a||0}));
+        document.title='공유받은 OOC 보관소';$('#svInfo').textContent=`글 ${list.length}개 · 공유한 사람이 등록한 태그와 복사 형식을 사용할 수 있어요`;
+      }catch{list=[];}
       render();
     }
   };
-})();
+})();;
 
 /* ================= 탭 · 주소 · 단축키 ================= */
 const TABS = ['image', 'ocr', 'ooc', 'vault', 'score', 'links'], TITLE = document.title;
