@@ -534,8 +534,8 @@ input.hue::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
             <span class="vline"></span>
             <button class="chip" data-ins="(OOC: ">OOC 열기</button><button class="chip" data-ins=")">OOC 닫기</button>
           </div>
-          <textarea class="textarea mt" id="oocText" rows="17" placeholder="OOC 내용을 적어 주세요."></textarea>
           <input class="input mt" id="oocMemo" placeholder="메모 (선택 · 비워 두면 표시되지 않아요)">
+          <textarea class="textarea mt" id="oocText" rows="17" placeholder="OOC 내용을 적어 주세요."></textarea>
           <div class="row between mt"><b style="font-size:13px">추가 OOC</b><button class="btn sm" type="button" id="oocAddBlock">＋ 추가</button></div>
           <div id="oocExtraBlocks"></div>
           <div class="row between mt"><small id="oocCount">0자</small><small class="muted">자동 임시 저장 중 · 창을 닫아도 남아 있어요</small></div>
@@ -1897,7 +1897,7 @@ const Vault = (() => {
   function detail(it) {
     const body = el('div'), meta = el('div', 'md-meta');
     meta.innerHTML = `<span class="vis-badge ${visOf(it)}">${VIS[visOf(it)]}</span>${it.nsfw ? '<span class="nsfw">NSFW</span>' : ''}${it.spoiler ? '<span class="tagchip">스포일러</span>' : ''}${it.tags.map(t => `<span class="tagchip">#${esc(t)}</span>`).join('')}<span class="muted">${it.text.length.toLocaleString()}자 · ${fmtDate(it.updated)}</span>`;
-    const txt = el('div', 'md-text'); if (Array.isArray(it.blocks) && it.blocks.length) { txt.innerHTML = it.blocks.map(b => `${b.text ? `<div>${hl(conv(b.text))}</div>` : ''}${b.note?.trim() ? `<p class=\"hint\">${esc(b.note)}</p>` : ''}`).join('<hr style=\"border:0;border-top:1px solid var(--line);margin:14px 0\">'); } else txt.innerHTML = hl(conv(it.text)); body.append(meta, txt);
+    const txt = el('div', 'md-text'); if (Array.isArray(it.blocks) && it.blocks.length) { txt.innerHTML = it.blocks.map(b => `${b.note?.trim() ? `<div class=\"hint\" style=\"margin:0 0 10px\"><b>메모</b><div>${esc(b.note)}</div></div>` : ''}${b.text ? `<div><b>본문</b><div>${hl(conv(b.text))}</div></div>` : ''}`).join('<hr style=\"border:0;border-top:1px solid var(--line);margin:14px 0\">'); } else txt.innerHTML = `<b>본문</b><div>${hl(conv(it.text))}</div>`; body.append(meta, txt);
     Modal.open(it.title, body, [
       { label: '삭제', cls: 'ghost', keep: true, fn: () => { if (confirm(`'${it.title}'을(를) 삭제할까요?`)) { Modal.close(); remove(it.id); } } },
       { label: '공개 설정', fn: () => visDialog(it) },
